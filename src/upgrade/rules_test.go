@@ -46,8 +46,8 @@ func TestBitErrorRate(t *testing.T) {
 			t.Errorf("%s: %.3f", tc.name, ber)
 		}
 	}
-	if ber := bitErrorRate(r[:200], r[80:280]); ber != 0 {
-		t.Errorf("80 items (10 s) apart is the furthest shift tried: %.3f", ber)
+	if bitErrorRate(r[:200], r[80:280]) != 0 || bitErrorRate(r[80:280], r[:200]) != 0 {
+		t.Error("80 items (10 s) apart, either way, is the furthest shift tried")
 	}
 	if ber := bitErrorRate(r[:200], r[81:281]); ber < 0.3 {
 		t.Errorf("81 items apart is beyond the shifts tried: %.3f", ber)
@@ -93,11 +93,14 @@ func TestFinalTags(t *testing.T) {
 		{"MusicBrainz", old, nil, m, "5", "2", "Jailer (Original Motion Picture Soundtrack)", "Anirudh Ravichander"},
 		{"one disc: no disc tag", old, nil, &musicbrainz.Match{RecordingID: "r", TrackNumber: 5, DiscNumber: 1, DiscTotal: 1}, "5", "", "Jailer", "Anirudh Ravichander"},
 		{"no track number on MusicBrainz", with("track", "3"), nil, &musicbrainz.Match{RecordingID: "r"}, "3", "", "Jailer", "Anirudh Ravichander"},
+		{"track 1, disc 1 of 2", with("track", "4"), nil, &musicbrainz.Match{RecordingID: "r", TrackNumber: 1, DiscNumber: 1, DiscTotal: 2}, "1", "1", "Jailer", "Anirudh Ravichander"},
+		{"no disc position", old, nil, &musicbrainz.Match{RecordingID: "r", DiscNumber: 0, DiscTotal: 2}, "", "", "Jailer", "Anirudh Ravichander"},
 		{"no match: album artist is the artist", old, nil, nil, "", "", "Jailer", "Anirudh Ravichander"},
 		{"no match: own album artist kept", with("album_artist", "Various Artists"), nil, nil, "", "", "Jailer", "Various Artists"},
 		{"no match: FLAC's track from the same album", old, map[string]string{"album": "Jailer", "track": "5/8"}, nil, "5/8", "", "Jailer", "Anirudh Ravichander"},
 		{"no match: FLAC from another album", old, map[string]string{"album": "Jailer 2", "track": "5"}, nil, "", "", "Jailer", "Anirudh Ravichander"},
 		{"no match: own track number wins", with("track", "3"), map[string]string{"album": "Jailer", "track": "5"}, nil, "3", "", "Jailer", "Anirudh Ravichander"},
+		{"no match: own track 1 wins", with("track", "1"), map[string]string{"album": "Jailer", "track": "5"}, nil, "1", "", "Jailer", "Anirudh Ravichander"},
 		{"no match: FLAC track 0", old, map[string]string{"album": "Jailer", "track": "0"}, nil, "", "", "Jailer", "Anirudh Ravichander"},
 		{"no match, no album: no FLAC track", with("album", ""), map[string]string{"album": "", "track": "5"}, nil, "", "", "", "Anirudh Ravichander"},
 	}
@@ -133,6 +136,7 @@ func TestClassify(t *testing.T) {
 		{"2 plays", u.Cfg, Song{Path: "a", Album: "X", Plays: 2}, none, StatusWaiting},
 		{"starred", u.Cfg, Song{Path: "a", Album: "X", Starred: true}, none, StatusEligible},
 		{"starred, but stars don't count", Config{MinPlays: 3}, Song{Path: "a", Album: "X", Starred: true}, none, StatusWaiting},
+		{"1 play is enough when set so", Config{MinPlays: 1}, Song{Path: "a", Album: "X", Plays: 1}, none, StatusEligible},
 		{"plays don't count (0)", Config{MinPlays: 0, Starred: true}, Song{Path: "a", Album: "X", Plays: 50}, none, StatusWaiting},
 		{"failed yesterday", u.Cfg, Song{Path: "a", Album: "X", Plays: 9}, map[string]Failure{"a": {At: time.Now().Add(-24 * time.Hour)}}, StatusFailed},
 		{"failed 8 days ago: try again", u.Cfg, Song{Path: "a", Album: "X", Plays: 9}, map[string]Failure{"a": {At: time.Now().Add(-8 * 24 * time.Hour)}}, StatusEligible},
@@ -165,6 +169,9 @@ func TestEligibleOrder(t *testing.T) {
 	}
 	if got := paths(eligible(songs, 2)); got != "starred,many" {
 		t.Errorf("two: %s", got)
+	}
+	if got := paths(eligible(songs, 1)); got != "starred" {
+		t.Errorf("one: %s", got)
 	}
 	if got := paths(eligible(songs, 4)); got != "starred,many,mid,few" {
 		t.Errorf("exactly as many as allowed: %s", got)
@@ -345,9 +352,12 @@ func TestFailedSongShowsWhy(t *testing.T) {
 	song(t, filepath.Join(w.music, hukumOpus), 1, 20, hukumTags...)
 	w.library(t)
 	w.play(t, hukumOpus, 5, false)
-	st, _ := w.up.Upgrade("")
-	if st.Songs[0].Status != StatusFailed || !strings.Contains(st.Songs[0].Note, "no lossless copy") {
-		t.Fatalf("song: %+v", st.Songs[0])
+	st, err := w.up.Upgrade("")
+	if err != nil || st.Songs[0].Status != StatusFailed || !strings.Contains(st.Songs[0].Note, "no lossless copy") {
+		t.Fatalf("a scheduled run carries on past a failed song: %v %+v", err, st.Songs[0])
+	}
+	if _, err := w.up.Upgrade(hukumOpus); err == nil || !strings.Contains(err.Error(), "no lossless copy") {
+		t.Fatalf("upgrade now says why it failed: %v", err)
 	}
 	st, _ = w.up.Stats()
 	if !strings.Contains(st.Songs[0].Note, "no lossless copy") {
