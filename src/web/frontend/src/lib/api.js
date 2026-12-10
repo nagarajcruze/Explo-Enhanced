@@ -269,3 +269,29 @@ export async function fetchBackgroundArt() {
     return null
   }
 }
+
+export async function fetchUpgrades() {
+  const res = await apiFetch('/api/ui/upgrades')
+  if (!res.ok) throw new Error(await res.text())
+  return res.json()
+}
+
+export async function setNeverUpgrade(path, never) {
+  const res = await apiFetch('/api/ui/upgrades/never', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, never }),
+  })
+  if (!res.ok) throw new Error(await res.text())
+}
+
+// mode: 'stats' (refresh plays), 'run' (upgrade ready songs) or 'file' (upgrade path now)
+export async function startUpgradeRun(mode, path = '') {
+  const form = new FormData()
+  form.set('mode', mode)
+  if (path) form.set('path', path)
+  const res = await apiFetch('/api/ui/upgrades/run', { method: 'POST', body: form })
+  if (res.status === 409) throw Object.assign(new Error('already running'), { conflict: true })
+  if (!res.ok) throw new Error(await res.text())
+  return res.json()
+}

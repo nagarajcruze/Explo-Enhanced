@@ -1,7 +1,7 @@
 /**
  * Settings.jsx
  *
- * Main app view after initial setup. Three tabs: Home, Settings, Logs.
+ * Main app view after initial setup. Four tabs: Home, Upgrades, Settings, Logs.
  * Each section fetches its own data directly from the API — no prop-drilling.
  *
  * Sections:
@@ -27,6 +27,7 @@ import { PlaylistCard, TracklistDropdown } from './ui/PlaylistCard'
 import { ImportModal } from './ui/ImportModal'
 import { SEED_PRESETS, PathLine, PathTemplateModal } from './ui/PathTemplateModal'
 import { UpdateNotification } from './ui/UpdateNotification'
+import UpgradesSection from './Upgrades'
 
 const tabBtnCls = active =>
   `bg-transparent border-none border-b-2 pb-2 px-3.5 text-[13px] leading-none cursor-pointer transition-colors
@@ -1038,6 +1039,7 @@ export default function Settings({ authDisabled, onWizard, onLogout }) {
             <span className="text-[16px] leading-none font-bold tracking-tight text-accent">Explo</span>
             <nav className="flex gap-0.5 items-baseline flex-1">
               <button className={tabBtnCls(activeTab === 'run')} onClick={() => setActiveTab('run')}>Home</button>
+              <button className={tabBtnCls(activeTab === 'upgrades')} onClick={() => setActiveTab('upgrades')}>Upgrades</button>
               <button className={tabBtnCls(activeTab === 'config')} onClick={() => setActiveTab('config')}>Settings</button>
               <button className={tabBtnCls(activeTab === 'logs')} onClick={() => setActiveTab('logs')}>Logs</button>
             </nav>
@@ -1059,6 +1061,7 @@ export default function Settings({ authDisabled, onWizard, onLogout }) {
           </header>
 
           {activeTab === 'run' && <HomeSection />}
+          {activeTab === 'upgrades' && <UpgradesSection />}
           {activeTab === 'config' && <ConfigSection onWizard={onWizard} />}
           {activeTab === 'logs' && <LogsSection />}
         </div>

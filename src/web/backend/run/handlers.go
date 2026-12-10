@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"fmt"
+	"path/filepath"
 )
 
 // handleRun starts an explo run in the background. Clients follow output via /api/ui/run/events.
@@ -120,5 +121,44 @@ func (mr *ManualRun) HandleRunEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+}
+
+// HandleUpgradeRun starts an upgrade run: mode "stats" refreshes the dashboard, "run" upgrades the
+// eligible songs, "file" upgrades the song at path now.
+func (mr *ManualRun) HandleUpgradeRun(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		http.Error(w, "bad form data", http.StatusBadRequest)
+		return
+	}
+	args := []string{"--config", mr.cfg.WebEnvPath}
+	switch r.FormValue("mode") {
+	case "stats":
+		args = append(args, "--upgrade-stats")
+	case "run":
+		args = append(args, "--upgrade")
+	case "file":
+		path := r.FormValue("path")
+		if !filepath.IsLocal(path) {
+			http.Error(w, "need a song path inside the download folder", http.StatusBadRequest)
+			return
+		}
+		args = append(args, "--upgrade-file", path)
+	default:
+		http.Error(w, "mode must be stats, run or file", http.StatusBadRequest)
+		return
+	}
+	if err := mr.startRun(args); err != nil {
+		if errors.Is(err, errRunAlreadyStarted) {
+			http.Error(w, "a run is already in progress", http.StatusConflict)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	if err := json.NewEncoder(w).Encode(mr.currentRunStatus()); err != nil {
+		slog.Warn("failed to encode current run status", "msg", err.Error())
 	}
 }
