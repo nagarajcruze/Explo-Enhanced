@@ -141,12 +141,21 @@ func main() {
 	}
 	cfg.ReadEnv()
 	cfg.MergeFlags()
+	downloadRoot := cfg.DownloadCfg.DownloadDir // setup adds the playlist folder
 	setup(&cfg)
 
 	httpClient := initHttpClient()
 
 	if cfg.Flags.SearchMBID != "" {
 		runSearchTest(&cfg, httpClient)
+		return
+	}
+
+	if cfg.Flags.Upgrade != "" {
+		if err := runUpgrade(&cfg, downloadRoot); err != nil {
+			slog.Error("upgrade failed", "err", err.Error(), "notify", true)
+			os.Exit(1)
+		}
 		return
 	}
 

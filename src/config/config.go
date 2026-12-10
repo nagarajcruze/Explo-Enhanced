@@ -22,6 +22,7 @@ type Config struct {
 	ClientCfg    ClientConfig
 	NotifyCfg    NotifyConfig
 	ServerCfg    ServerConfig
+	UpgradeCfg   UpgradeConfig
 	Flags        Flags
 	ReplacePlaylist bool
 	System       string `env:"EXPLO_SYSTEM"`
@@ -41,6 +42,18 @@ type Flags struct {
 	SearchMBID     string
 	RefreshOnly    bool
 	CleanDownloads bool
+	Upgrade        string // "", "stats" (stats only), "run" (upgrade eligible songs) or "file" (UpgradeFile only)
+	UpgradeFile    string // path relative to DOWNLOAD_DIR
+}
+
+// UpgradeConfig: lossless upgrades of the songs Explo downloaded, chosen by Navidrome play stats.
+type UpgradeConfig struct {
+	Dir       string `env:"UPGRADE_DIR"`                         // where upgraded songs go (default: <DOWNLOAD_DIR>/Upgraded)
+	MinPlays  int    `env:"UPGRADE_MIN_PLAYS" env-default:"3"`   // upgrade songs played this often
+	Starred   bool   `env:"UPGRADE_STARRED" env-default:"true"`  // and songs you starred
+	MaxPerRun int    `env:"UPGRADE_MAX_PER_RUN" env-default:"5"`
+	TrashDays int    `env:"UPGRADE_TRASH_DAYS" env-default:"14"` // replaced files are kept this long
+	Fpcalc    string `env:"FPCALC_PATH" env-default:"fpcalc"`    // chromaprint, to check the FLAC is the same recording
 }
 
 type ServerConfig struct {

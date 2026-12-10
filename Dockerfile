@@ -24,10 +24,11 @@ RUN GOOS=linux GOARCH=$TARGETARCH go build -ldflags "-X explo/src/config.Version
 
 FROM python:3.12-alpine
 
-# Install runtime deps: libc compat, ffmpeg, yt-dlp, tzdata, shadow for user management, su-exec for user switching
+# Install runtime deps: libc compat, ffmpeg, chromaprint (fpcalc, for lossless upgrades), yt-dlp, tzdata, shadow for user management, su-exec for user switching
 RUN apk add --no-cache \
     libc6-compat \
     ffmpeg \
+    chromaprint \
     tzdata \
     shadow \
     su-exec

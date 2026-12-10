@@ -26,6 +26,8 @@ func (cfg *Config) GetFlags() error {
 	var searchMBID string
 	var refreshOnly bool
 	var cleanDownloads bool
+	var upgrade, upgradeStats bool
+	var upgradeFile string
 	// Long flags
 	flag.StringVarP(&configPath, "config", "c", ".env", "Path of the configuration file")
 	flag.StringVarP(&playlist, "playlist", "p", "weekly-exploration", "Playlist where to get tracks. Supported: weekly-exploration, weekly-jams, daily-jams, on-repeat, fresh-releases")
@@ -37,6 +39,10 @@ func (cfg *Config) GetFlags() error {
 	flag.StringVar(&searchMBID, "search-mbid", "", "Test Plex search for a single recording MBID (resolves via ListenBrainz, then searches your library)")
 	flag.BoolVar(&refreshOnly, "refresh-only", false, "Trigger alibrary rescan and exit; skips discovery and downloads")
 	flag.BoolVar(&cleanDownloads, "clean-downloads", false, "Delete previously downloaded tracks before downloading new ones (requires USE_SUBDIRECTORY)")
+
+	flag.BoolVar(&upgrade, "upgrade", false, "Upgrade often played or starred Explo downloads to lossless (FLAC from Soulseek) and exit")
+	flag.BoolVar(&upgradeStats, "upgrade-stats", false, "Refresh the play stats of Explo downloads for the dashboard and exit")
+	flag.StringVar(&upgradeFile, "upgrade-file", "", "Upgrade one downloaded song now (path relative to DOWNLOAD_DIR) and exit")
 
 	flag.Parse()
 
@@ -71,6 +77,14 @@ func (cfg *Config) GetFlags() error {
 	cfg.Flags.SearchMBID = searchMBID
 	cfg.Flags.RefreshOnly = refreshOnly
 	cfg.Flags.CleanDownloads = cleanDownloads
+	switch {
+	case upgradeFile != "":
+		cfg.Flags.Upgrade, cfg.Flags.UpgradeFile = "file", upgradeFile
+	case upgrade:
+		cfg.Flags.Upgrade = "run"
+	case upgradeStats:
+		cfg.Flags.Upgrade = "stats"
+	}
 
 	// for deprecation purposes (can be removed at a later date)
 	cfg.Flags.PersistSet = persistSet
