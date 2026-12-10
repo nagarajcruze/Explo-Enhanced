@@ -7,6 +7,7 @@ import (
 	"explo/src/config"
 	"explo/src/logging"
 	"explo/src/models"
+	"explo/src/musicbrainz"
 	"explo/src/util"
 	"fmt"
 	"log/slog"
@@ -100,6 +101,7 @@ type Slskd struct {
 	HttpClient  *util.HttpClient
 	DownloadDir string
 	Cfg         config.Slskd
+	MB          *musicbrainz.Client // nil: no lookups
 }
 
 type SearchPayload struct {
@@ -109,7 +111,8 @@ type SearchPayload struct {
 func NewSlskd(cfg config.Slskd, downloadDir string) *Slskd {
 	return &Slskd{Cfg: cfg,
 		HttpClient:  util.NewHttp(util.HttpClientConfig{Timeout: cfg.Timeout}),
-		DownloadDir: downloadDir}
+		DownloadDir: downloadDir,
+		MB:          musicbrainz.New(util.NewHttp(util.HttpClientConfig{Timeout: 30}))}
 }
 
 func (c *Slskd) AddHeader() {
@@ -494,14 +497,19 @@ func normalize(state string) string{
 
 
 func (c *Slskd) MoveDownload(srcDir, destDir, trackPath string, track *models.Track) error {
-	trackDir := filepath.Join(srcDir, trackPath)
-
+	srcFile := filepath.Join(srcDir, trackPath, track.File)
 	if c.Cfg.RenameTrack { // Rename file to {title}-{artist} format
 		track.File = getFilename(track.CleanTitle, track.MainArtist) + filepath.Ext(track.File)
 	}
-	srcFile := filepath.Join(trackDir, track.File)
-	if c.Cfg.OverwriteMetadata {
-		metadata := util.BuildffmpegMetadata(*track)
+	newIDs := c.addMBIDs(track, srcFile)
+	var metadata []string
+	switch {
+	case c.Cfg.OverwriteMetadata:
+		metadata = util.BuildffmpegMetadata(*track)
+	case newIDs:
+		metadata = util.BuildffmpegMetadata(mbOnly(*track))
+	}
+	if len(metadata) > 0 {
 		if err := overwriteMetadata(metadata, srcFile); err != nil {
 			slog.Warn("problem overwriting metadata", "msg", err.Error())
 		}
@@ -511,4 +519,50 @@ func (c *Slskd) MoveDownload(srcDir, destDir, trackPath string, track *models.Tr
     }
 
 	return nil
+}
+
+// addMBIDs gives a download its MusicBrainz IDs and reports whether they are new to the file.
+// An uploader's own ID wins; an ID from discovery must fit the file's length; otherwise
+// MusicBrainz is asked, and only a confident match counts.
+func (c *Slskd) addMBIDs(track *models.Track, file string) bool {
+	p, err := probe(file)
+	if err != nil {
+		slog.Warn("can't read downloaded file", "file", file, "err", err.Error())
+		return false
+	}
+	if id := p.recordingID(); id != "" {
+		track.MusicBrainzTrackID = id
+		return false
+	}
+	if track.MusicBrainzTrackID != "" {
+		if track.Duration > 0 && util.Abs(track.Duration/1000-p.Seconds) > 3 {
+			slog.Info("download is not the length of its MusicBrainz recording, leaving the IDs out", "title", track.CleanTitle, "file_s", p.Seconds, "recording_s", track.Duration/1000)
+			clearMBIDs(track)
+			return false
+		}
+		return true
+	}
+	if c.MB == nil {
+		return false
+	}
+	artists := track.Artists
+	if len(artists) == 0 {
+		artists = []string{track.Artist}
+	}
+	m, err := c.MB.Lookup(musicbrainz.Query{Title: track.CleanTitle, Artists: artists, Album: track.Album, DurationSec: p.Seconds})
+	if err != nil {
+		slog.Warn("MusicBrainz lookup failed", "title", track.CleanTitle, "err", err.Error())
+		return false
+	}
+	if m == nil {
+		slog.Info("no confident MusicBrainz match, file keeps its tags", "title", track.CleanTitle, "artist", track.Artist)
+		return false
+	}
+	if c.Cfg.OverwriteMetadata {
+		m.Apply(track) // album, album artist and track number follow the IDs into the tags
+	} else {
+		m.ApplyIDs(track)
+	}
+	slog.Info("MusicBrainz match", "title", track.CleanTitle, "recording", m.RecordingID, "album", m.Album)
+	return true
 }

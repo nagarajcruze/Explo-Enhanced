@@ -36,6 +36,7 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
 - With `EMBED_COVER_ART=true`, Opus/Ogg downloads get a `cover.jpg` in their album folder, because ffmpeg can't embed art in those files. This needs a `PATH_TEMPLATE` with an album folder.
 - A song with no album gets no cover art, so it stays easy to find as "[Unknown Album]".
 - With `USE_SUBDIRECTORY=true`, imported playlists download into a folder named after the playlist instead of `Custom-<id>`.
+- Soulseek downloads get MusicBrainz IDs: the uploader's own tags are kept; otherwise MusicBrainz is asked, and an ID is written only for one certain recording (same title, credited singers, length ±3 s, same album when several fit). `Hukum - Thalaivar Alappara` gets the Jailer recording; the Telugu dub titled `Hukum` is never picked. Other tags are left alone unless `SLSKD_OVERWRITE_METADATA=true`.
 
 **Other fixes**
 - Imported playlist caches keep the main artist, MusicBrainz ID, video ID and duration after a run (they were being dropped).
