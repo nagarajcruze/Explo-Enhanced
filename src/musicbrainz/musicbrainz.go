@@ -152,49 +152,16 @@ func escape(s string) string { return luceneSpecial.ReplaceAllString(s, `\$1`) }
 // its artists, the same length within 3 s, and no other language. When several different
 // recordings qualify, the one on the song's own album wins; if that doesn't settle it, no match.
 func choose(q Query, recs []recording) *Match {
-	want := util.NormalizeTitle(q.Title)
-	ours := artistSet(q.Artists)
-	lang := util.Language(q.Title, q.Album)
-	type pick struct {
-		rec recording
-		rel *release
-	}
 	var ok []pick
 	seen := map[string]bool{}
 	for _, r := range recs {
-		if seen[r.ID] || r.Score < minScore || util.NormalizeTitle(r.Title) != want || r.Length <= 0 ||
-			util.Abs(r.Length/1000-q.DurationSec) > lengthSlack || !credited(r.ArtistCredit, ours) {
-			continue
+		if rels, fits := fit(q, r); fits && !seen[r.ID] {
+			seen[r.ID] = true
+			ok = append(ok, pick{r, bestRelease(rels, q.Album)})
 		}
-		if l := util.Language(r.Title); l != "" && l != lang {
-			continue
-		}
-		var rels []*release
-		for i := range r.Releases {
-			if l := util.Language(r.Releases[i].Title); l == "" || l == lang {
-				rels = append(rels, &r.Releases[i])
-			}
-		}
-		if len(r.Releases) > 0 && len(rels) == 0 {
-			continue // every release says it's another language: a dub
-		}
-		seen[r.ID] = true
-		ok = append(ok, pick{r, bestRelease(rels, q.Album)})
 	}
 	if len(ok) > 1 && q.Album != "" {
-		var onAlbum []pick
-		for _, p := range ok {
-			if p.rel != nil && sameAlbum(p.rel.Title, q.Album) {
-				onAlbum = append(onAlbum, p)
-			}
-		}
-		ok = onAlbum
-		// MusicBrainz keeps duplicate recordings of one song (same title, artist, length and album):
-		// take the one on the most releases.
-		if len(ok) > 1 {
-			sort.SliceStable(ok, func(i, j int) bool { return len(ok[i].rec.Releases) > len(ok[j].rec.Releases) })
-			ok = ok[:1]
-		}
+		ok = onAlbum(ok, q.Album)
 	}
 	if len(ok) != 1 {
 		if len(ok) > 1 {
@@ -203,6 +170,49 @@ func choose(q Query, recs []recording) *Match {
 		return nil
 	}
 	return toMatch(ok[0].rec, ok[0].rel)
+}
+
+type pick struct {
+	rec recording
+	rel *release
+}
+
+// fit: is r the song, and on which of its releases (those not in another language)?
+func fit(q Query, r recording) ([]*release, bool) {
+	if !sameSong(q, r) {
+		return nil, false
+	}
+	lang := util.Language(q.Title, q.Album)
+	if l := util.Language(r.Title); l != "" && l != lang {
+		return nil, false
+	}
+	var rels []*release
+	for i := range r.Releases {
+		if l := util.Language(r.Releases[i].Title); l == "" || l == lang {
+			rels = append(rels, &r.Releases[i])
+		}
+	}
+	// every release says it's another language: a dub
+	return rels, len(r.Releases) == 0 || len(rels) > 0
+}
+
+// sameSong: a good search score, the same title (tags aside), length within 3 s, and credited artists.
+func sameSong(q Query, r recording) bool {
+	return r.Score >= minScore && util.NormalizeTitle(r.Title) == util.NormalizeTitle(q.Title) &&
+		util.Abs(r.Length/1000-q.DurationSec) <= lengthSlack && credited(r.ArtistCredit, artistSet(q.Artists))
+}
+
+// onAlbum keeps the recordings on the song's album. MusicBrainz keeps duplicate recordings of
+// one song (same title, artist, length and album): of those, the one on the most releases.
+func onAlbum(ok []pick, album string) []pick {
+	var on []pick
+	for _, p := range ok {
+		if p.rel != nil && sameAlbum(p.rel.Title, album) {
+			on = append(on, p)
+		}
+	}
+	sort.SliceStable(on, func(i, j int) bool { return len(on[i].rec.Releases) > len(on[j].rec.Releases) })
+	return on[:min(len(on), 1)]
 }
 
 func bestRelease(rels []*release, album string) *release {
@@ -319,7 +329,7 @@ func sameAlbum(a, b string) bool {
 		return strings.TrimSpace(a) != "" && strings.TrimSpace(a) == strings.TrimSpace(b)
 	}
 	if len(x) < 4 || len(y) < 4 {
-		return x == y && x != ""
+		return x == y
 	}
 	return strings.Contains(x, y) || strings.Contains(y, x)
 }
