@@ -34,16 +34,9 @@ type SubResponse struct {
 		Type          string        `json:"type"`
 		ServerVersion string        `json:"serverVersion"`
 		SearchResult3 struct {
-			Song []struct {
-				ID            string    `json:"id"`
-				Title         string    `json:"title"`
-				Artist        string    `json:"artist"`
-				Album         string    `json:"album"`
-				Duration      int       `json:"duration"`
-				MusicBrainzID string    `json:"musicBrainzId"`
-				Path          string    `json:"path"`
-			} `json:"song"`
+			Song []LibrarySong `json:"song"`
 		} `json:"searchResult3"`
+		Song          LibrarySong `json:"song"` // getSong
 		Playlists     struct {
 			Playlist []Playlist `json:"playlist"`
 		} `json:"playlists"`
@@ -237,18 +230,25 @@ func (c *Subsonic) searchSongs(query string, count int) ([]SearchResult, error) 
 }
 
 func (c *Subsonic) RefreshLibrary() error {
-	if c.Cfg.AdminCreds.User != "" && c.Cfg.AdminCreds.Password != "" {
-		adminCfg := c.Cfg
-		adminCfg.Creds = config.Credentials{User: c.Cfg.AdminCreds.User, Password: c.Cfg.AdminCreds.Password}
-		adminClient := NewSubsonic(adminCfg, c.HttpClient)
-
-		if err := adminClient.GetAuth(); err != nil {
-			return err
-		}
-		return adminClient.startScan()
+	admin, err := c.admin()
+	if err != nil {
+		return err
 	}
+	return admin.startScan()
+}
 
-	return c.startScan()
+// admin is the client allowed to start scans: the admin login when one is set.
+func (c *Subsonic) admin() (*Subsonic, error) {
+	if c.Cfg.AdminCreds.User == "" || c.Cfg.AdminCreds.Password == "" {
+		return c, nil
+	}
+	adminCfg := c.Cfg
+	adminCfg.Creds = config.Credentials{User: c.Cfg.AdminCreds.User, Password: c.Cfg.AdminCreds.Password}
+	adminClient := NewSubsonic(adminCfg, c.HttpClient)
+	if err := adminClient.GetAuth(); err != nil {
+		return nil, err
+	}
+	return adminClient, nil
 }
 
 func (c *Subsonic) startScan() error {
