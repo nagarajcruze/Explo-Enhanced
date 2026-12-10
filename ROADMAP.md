@@ -43,7 +43,7 @@ Done so far:
   - A cover video stays a cover, or becomes the cover singer's own release of it.
   - Version words count in both directions and in more languages: a `(Remix)`, `(Live)`, `(Instrumental)`, `(En Vivo)` or `(伴奏)` video keeps its own audio.
   - A 10+ minute video (jukebox, full album, background score) is never swapped for a short song.
-- Fan edits (8D, slowed, sped up, nightcore) keep their own audio, like remixes and live videos.
+- Fan edits (8D, slowed, sped up, nightcore) keep their own audio, like remixes and live videos. A kept video keeps its version in the saved name (`Thuli Thuli (Slowed Reverb)`, `Lego House (Live)`): before, the file was named like the official song, which then counted as "already have it", and the fan edit couldn't find its own file, so it was left out of the playlist and downloaded again every run.
 - Trailers, teasers, glimpses, snippets and rehearsals are skipped; mashups and jukeboxes are kept.
 - Invisible characters are ignored, and so are dates shown as the artist when comparing artists.
 - Upload words are left out of song names: `Music Video`, a language before `Video`/`Song`, `ft. …`. Measured: 8 more right matches, no new wrong one.
@@ -83,6 +83,20 @@ Look up each imported song on MusicBrainz and write its ID (MBID) into the file.
 - Measured on 121 Indian tracks: an MBID was found for **62%**. A match requires a similar title, length within 5 s and no language conflict. One doubtful match was seen.
 - Explo already writes MusicBrainz tags once a track has an ID. Only the lookup is new.
 - Cost: about 1–3 s per track at import, because MusicBrainz allows one request per second.
+
+### Better song names for kept videos
+A kept video's song name is the first part of its title, which is sometimes the artist or the film. Seen in a real import ("My Replay Mix", Nov 2026):
+- **Artist first:** `David Guetta - Hey Mama (ERS REMIX)` was saved as the song "David Guetta" by the uploader "HouseMusicHD", instead of "Hey Mama (ERS Remix)".
+- **Film first:**
+
+  | Video title | Saved as | Real song |
+  |---|---|---|
+  | `Koottam \| Tamil Movie \| Kaalana Kannukkari song` | Koottam | Kaalana Kannukkari |
+  | `Kuruvi \| Tamil Movie Video songs \| Mozha Mozhannu Video song \| …` | Kuruvi | Mozha Mozhannu |
+  | `Paayum Puli - Naan Soodana - Official Video Song \| …` | Paayum Puli | Naan Soodana |
+
+- **Possible rule:** prefer a title part marked "song" / "Video Song", and skip a part marked "Movie" / "Film".
+- **Risk:** the name is also what's searched on YouTube Music to find the official song, so this changes search queries. Needs the before/after replay (right matches lost = 0, wrong matches added = 0).
 
 ---
 
