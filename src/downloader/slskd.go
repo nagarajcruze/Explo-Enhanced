@@ -525,12 +525,12 @@ func (c *Slskd) MoveDownload(srcDir, destDir, trackPath string, track *models.Tr
 // An uploader's own ID wins; an ID from discovery must fit the file's length; otherwise
 // MusicBrainz is asked, and only a confident match counts.
 func (c *Slskd) addMBIDs(track *models.Track, file string) bool {
-	p, err := probe(file)
+	p, err := util.Probe(file)
 	if err != nil {
 		slog.Warn("can't read downloaded file", "file", file, "err", err.Error())
 		return false
 	}
-	if id := p.recordingID(); id != "" {
+	if id := p.RecordingID(); id != "" {
 		track.MusicBrainzTrackID = id
 		return false
 	}

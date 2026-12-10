@@ -138,7 +138,7 @@ func TestSoulseekDownloadNoConfidentMatch(t *testing.T) {
 
 func probeTags(t *testing.T, path string) map[string]string {
 	t.Helper()
-	p, err := probe(path)
+	p, err := util.Probe(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,5 +174,23 @@ func TestSoulseekDownloadDiscoveryMBID(t *testing.T) {
 				t.Fatalf("got %q after %d lookups, want %q and none", got, calls.Load(), tc.want)
 			}
 		})
+	}
+}
+
+func TestLibraryPath(t *testing.T) {
+	for _, tc := range []struct {
+		track models.Track
+		want  string
+	}{
+		{models.Track{AlbumArtist: "Anirudh Ravichander", Album: "Jailer", TrackNumber: 5, CleanTitle: "Hukum - Thalaivar Alappara", File: "x.flac"},
+			"Anirudh Ravichander/Jailer/05 - Hukum - Thalaivar Alappara.flac"},
+		{models.Track{AlbumArtist: "Anirudh Ravichander", Album: "Master: Original Motion Picture Soundtrack", TrackNumber: 1, CleanTitle: "Vaathi Coming", File: "x.flac"},
+			"Anirudh Ravichander/Master - Original Motion Picture Soundtrack/01 - Vaathi Coming.flac"},
+		{models.Track{AlbumArtist: "AC/DC", Album: "Back in Black", CleanTitle: "Shoot to Thrill", File: "x.flac"},
+			"AC-DC/Back in Black/Shoot to Thrill.flac"}, // no track number: no "00 - "
+	} {
+		if got, err := LibraryPath(tc.track); err != nil || got != tc.want {
+			t.Errorf("got %q %v, want %q", got, err, tc.want)
+		}
 	}
 }

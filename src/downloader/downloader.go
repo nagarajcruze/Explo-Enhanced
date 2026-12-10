@@ -258,6 +258,7 @@ func sanitize(s string) string {
 func buildTrackPath(template string, track *models.Track) (string, error) {
 	replacements := map[string]string{
 		"Artist":		sanitize(track.MainArtist),
+		"AlbumArtist":	sanitize(track.AlbumArtist),
 		"Album":		sanitize(track.Album),
 		"AlbumName":	sanitize(track.Album),
 		"TrackName":	sanitize(track.CleanTitle),
@@ -292,6 +293,19 @@ func buildTrackPath(template string, track *models.Track) (string, error) {
 
 	track.File = file
 	return cleanPath, nil
+}
+
+// LibraryPath is where a song goes in a library laid out like Lidarr or Picard:
+// "AlbumArtist/Album/05 - Title.flac", or "AlbumArtist/Album/Title.flac" with no track number.
+func LibraryPath(track models.Track) (string, error) {
+	template := "{{AlbumArtist}}/{{Album}}/{{TrackNumber}} - {{TrackName}}.{{ext}}"
+	if track.TrackNumber <= 0 {
+		template = "{{AlbumArtist}}/{{Album}}/{{TrackName}}.{{ext}}"
+	}
+	// "Master: Original Motion Picture Soundtrack" -> "Master - Original …", not "Master- Original …"
+	colon := strings.NewReplacer(": ", " - ")
+	track.AlbumArtist, track.Album, track.CleanTitle = colon.Replace(track.AlbumArtist), colon.Replace(track.Album), colon.Replace(track.CleanTitle)
+	return buildTrackPath(template, &track)
 }
 
 func overwriteMetadata(metadata []string, srcFile string) error {
