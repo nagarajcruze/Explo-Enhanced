@@ -270,7 +270,11 @@ func BestMatch(track *models.Track, results []SearchResult, minScore int) (Searc
 		MBReleaseTrackID: track.MusicBrainzReleaseTrackID,
 		Language: util.Language(track.CleanTitle, track.Title, track.Album)}
 
+	fanEdit := fanEditRe.MatchString(track.CleanTitle)
 	for _, r := range results {
+		if fanEditRe.MatchString(r.Title) != fanEdit { // "Thuli Thuli (8D)" is not "Thuli Thuli"
+			continue
+		}
 		score := rankResult(nmTrack, r)
 		if score > bestScore {
 			bestScore = score
@@ -456,7 +460,8 @@ func keptVideoMatch(track *models.Track, name string, r SearchResult) bool {
 	full := strings.TrimSpace(track.CleanTitle)
 	dropped := words(strings.TrimPrefix(full, strings.TrimSpace(name)))
 	exact := util.NormalizeTitle(r.Title) == util.NormalizeTitle(name)
-	if track.VideoTitle == "" || fanEditRe.MatchString(track.VideoTitle) || (len(dropped) > 0 && track.NameIsSong) || !(exact || sameSpelling(r.Title, name)) {
+	// a fan edit is only ever the same fan edit (the one Explo downloaded), never the official song
+	if track.VideoTitle == "" || fanEditRe.MatchString(track.VideoTitle) != fanEditRe.MatchString(r.Title) || (len(dropped) > 0 && track.NameIsSong) || !(exact || sameSpelling(r.Title, name)) {
 		return false
 	}
 	// the video's own version (its name and brackets; "| Love Duet Melody" describes the upload)

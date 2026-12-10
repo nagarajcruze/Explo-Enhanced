@@ -28,7 +28,7 @@ The owner prefers "very accurate, even if it finds less". Every matching change 
 - **The owner's choices:**
   - covers stay covers;
   - remix, live and instrumental videos keep their own audio;
-  - fan edits (8D, slowed, sped up, nightcore, bass boosted) keep their own audio too. They are never swapped for the official song;
+  - fan edits (8D, slowed, sped up, nightcore, bass boosted) keep their own audio too. They are never swapped for the official song, and the edit stays in the saved name (`Thuli Thuli (Slowed Reverb)`) so the file never looks like the official song;
   - trailers, teasers and rehearsals are skipped;
   - mashups, jukeboxes and full albums are kept;
   - songs with no album stay "[Unknown Album]" with no cover art, and no album is guessed for them so that it can be easily identified and fixed with correct album.
@@ -70,7 +70,7 @@ A kept video's song name is a guess from its title, so a library song counts as 
 
 - the full name is itself a real song on YouTube Music (`NameIsSong`: "Kanne Kalaimaane" is not "Kanne");
 - the versions differ (a Live video is not the studio song);
-- the video is a fan edit (`Hukum Sped Up` is not your `Hukum`);
+- the video is a fan edit and the library song isn't (`Hukum Sped Up` is not your `Hukum`). The same holds for official songs in `BestMatch`: a fan edit only ever matches the same fan edit;
 - the languages differ;
 - the library song is more than 60 s longer than the video. (A video can cut a verse: a 283 s video of a 300 s song is real.)
 
@@ -81,7 +81,7 @@ go test ./src/...                                                        # Go: c
 python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs ytmusicapi; makes no network calls
 ```
 
-- Results on 2026-11-21: **Go 13 tests passing, Python 129 checks passing.**
+- Results on 2026-11-26: **Go 15 tests passing, Python 137 checks passing.**
 - The Python test counts its checks instead of stopping at the first failure. It prints `N passed, M failed (lines …)`.
 - Use `-B`, or delete `__pycache__/` afterwards: it must not be committed.
 

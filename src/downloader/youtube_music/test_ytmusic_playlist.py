@@ -273,6 +273,24 @@ check("videoTitle" not in track_from({**song("Kovai Gethu", "Hiphop Tamizha"), "
 check(track_from({**video("COOLKID - QUÁ ĐỦ RỒI | Official MV", "COOLKID"), "videoId": "c"}, "video")["title"] == "QUÁ ĐỦ RỒI")
 check(track_from({**video("CRUSH!", "CRUSH"), "videoId": "c"}, "video")["title"] == "CRUSH!")
 
+# A kept fan edit or remix keeps its version in the name, or the file looks like the official song
+# (real cases, "My Replay Mix"). nameIsSong is still about the song name itself.
+thuli = {**video("Thuli Thuli (Slowed Reverb)", "Tanvi Shah", "Haricharan"), "videoId": "t"}
+kept = track_from(thuli, "video", {"thulithuli"})
+check(kept["title"] == "Thuli Thuli (Slowed Reverb)" and kept["nameIsSong"] is True)
+check(track_from({**video("Hukum Sped Up | Jailer | Anirudh Ravichander"), "videoId": "h"}, "video")["title"] == "Hukum (Sped Up)")
+check(track_from({**video("Hukum 8D Audio | Use Headphones"), "videoId": "h"}, "video")["title"] == "Hukum (8D)")
+check(track_from({**video("David Guetta - Hey Mama (ERS REMIX)", "HouseMusicHD"), "videoId": "d"}, "video")["title"]
+      == "David Guetta (REMIX)")
+# only the version words: "(Official Live Music Video)" is a live video, not part of the name
+check(track_from({**video("MUTIARA - Jeyma Monica X Dini Kurnia (Official Live Music Video)"), "videoId": "m"}, "video")["title"]
+      == "MUTIARA (Live)")
+check(track_from({**video("kadhal vaibogame remix"), "videoId": "k"}, "video")["title"] == "kadhal vaibogame remix")
+# brackets that only describe the upload stay out
+check(track_from({**video("Ra Ra Reddy I Am Ready (feat. Nithiin & Anjali)", "Lipsika"), "videoId": "r"}, "video")["title"]
+      == "Ra Ra Reddy I Am Ready")
+check(track_from({**video("Chi Chi Chi (Full Song) - Majaa"), "videoId": "c"}, "video")["title"] == "Chi Chi Chi")
+
 # YouTube throttles bursts (an empty reply): retry, or the song is silently kept as its video
 class Flaky(FakeYT):
     def __init__(self, results, failures):

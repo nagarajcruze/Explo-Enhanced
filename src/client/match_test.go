@@ -168,6 +168,13 @@ func TestShortNameMatch(t *testing.T) {
 			"Hukum", lib("Hukum", "Anirudh Ravichander", "Jailer", 260), false},
 		{"sped up video", video("Hukum", "Hukum Sped Up | Jailer | Anirudh Ravichander", 205),
 			"Hukum", lib("Hukum", "Anirudh Ravichander", "Jailer", 205), false},
+		// ...but it is the fan edit Explo already downloaded (real case: "My Replay Mix")
+		{"own fan edit", &models.Track{CleanTitle: "Thuli Thuli (Slowed Reverb)", Artist: "Tanvi Shah, Haricharan",
+			VideoTitle: "Thuli Thuli (Slowed Reverb)", VideoDuration: 270000, NameIsSong: true},
+			"Thuli Thuli (Slowed Reverb)", lib("Thuli Thuli (Slowed Reverb)", "Tanvi Shah, Haricharan", "", 270), true},
+		{"fan edit, shortened to the official song", &models.Track{CleanTitle: "Thuli Thuli (Slowed Reverb)", Artist: "Tanvi Shah, Haricharan",
+			VideoTitle: "Thuli Thuli (Slowed Reverb)", VideoDuration: 270000},
+			"Thuli Thuli", lib("Thuli Thuli", "Tanvi Shah, Haricharan", "Paiya", 270), false},
 		{"both extended", &models.Track{CleanTitle: "Verappa Extended", Artist: "Sai Abhyankkar", VideoTitle: "Verappa Extended", VideoDuration: 250000},
 			"Verappa Extended", lib(`Verappa - Extended (From "Karuppu")`, "Sai Abhyankkar, Arivu", "Karuppu", 248), true},
 	}
@@ -175,6 +182,24 @@ func TestShortNameMatch(t *testing.T) {
 		if got := keptVideoMatch(c.track, c.short, c.lib); got != c.want {
 			t.Errorf("%s: keptVideoMatch = %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// A downloaded fan edit (8D keeps the length) is not the official song, nor the other way round:
+// same title words, singer and length would otherwise score 65.
+func TestFanEditIsNotTheSong(t *testing.T) {
+	official := &models.Track{CleanTitle: "Thuli Thuli", MainArtist: "Tanvi Shah", Album: "Paiya", Duration: 270000}
+	edit := SearchResult{Title: "Thuli Thuli (8D)", Artist: "Tanvi Shah", Duration: 270, Path: "a/b.opus"}
+	if m, ok := BestMatch(official, []SearchResult{edit}, 60); ok {
+		t.Errorf("the official song must not match a fan edit in the library (score %d)", m.Score)
+	}
+	slowed := &models.Track{CleanTitle: "Thuli Thuli (Slowed Reverb)", MainArtist: "Tanvi Shah", Duration: 270000}
+	song := SearchResult{Title: "Thuli Thuli", Artist: "Tanvi Shah", Album: "Paiya", Duration: 270, Path: "a/c.flac"}
+	if m, ok := BestMatch(slowed, []SearchResult{song}, 60); ok {
+		t.Errorf("a fan edit must not match the official song in the library (score %d)", m.Score)
+	}
+	if _, ok := BestMatch(slowed, []SearchResult{{Title: "Thuli Thuli (Slowed Reverb)", Artist: "Tanvi Shah", Duration: 270}}, 60); !ok {
+		t.Error("the same fan edit should still match")
 	}
 }
 

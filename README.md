@@ -15,7 +15,7 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
   - the video names a version in brackets that the song lacks (`(Remix)`, `(Live)`, `(Instrumental)`, `(伴奏)`). `Live`, `Ao Vivo` and `En Vivo` count as the same version;
   - the video runs 10 minutes or more and the song is under half as long (jukeboxes and full albums stay whole).
 - The artist's own name at the start of a title (`COOLKID - QUÁ ĐỦ RỒI`) is not searched as a song, unless it is the whole title.
-- Fan edits (8D, slowed + reverb, sped up, nightcore, bass boosted) keep their own audio: never swapped for the official song, and never counted as the official song in your library.
+- Fan edits (8D, slowed + reverb, sped up, nightcore, bass boosted) keep their own audio: never swapped for the official song, and never counted as the official song in your library. The edit stays in the name: `Thuli Thuli (Slowed Reverb)`.
 - Upload words are left out of the song name: `Kutty Pattas Music Video` → `Kutty Pattas`, `Soppanasundari Tamil Video` → `Soppanasundari`, `Taki Taki ft. Selena Gomez` → `Taki Taki`.
 - Trailers, teasers, glimpses, snippets and rehearsals are left out unless they match a real song. "Promo songs" are kept.
 - Failed searches are retried (YouTube throttles bursts), so songs aren't kept as videos just because YouTube was busy.

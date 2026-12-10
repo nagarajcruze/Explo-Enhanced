@@ -65,3 +65,22 @@ func TestSearchSongsSpelling(t *testing.T) {
 		t.Error("a differently spelled library song should be found through the name's first letters")
 	}
 }
+
+// Real case ("My Replay Mix"): a kept slowed + reverb video. After download it must find its own file,
+// or it's left out of the playlist and downloaded again every run; the official song must not.
+func TestSearchSongsFanEdit(t *testing.T) {
+	own := map[string]any{"id": "lib-slowed", "title": "Thuli Thuli (Slowed Reverb)", "artist": "Tanvi Shah, Haricharan", "duration": 270, "path": "a/b.opus"}
+	c := fakeNavidrome(t, map[string][]map[string]any{"Thuli Thuli (Slowed Reverb)": {own}, "Thuli Thuli": {own}})
+	kept := &models.Track{CleanTitle: "Thuli Thuli (Slowed Reverb)", Title: "Thuli Thuli (Slowed Reverb)", Artist: "Tanvi Shah, Haricharan",
+		MainArtist: "Tanvi Shah", VideoTitle: "Thuli Thuli (Slowed Reverb)", VideoDuration: 270000, NameIsSong: true}
+	official := &models.Track{CleanTitle: "Thuli Thuli", Title: "Thuli Thuli", MainArtist: "Tanvi Shah", Album: "Paiya", Duration: 270000}
+	if err := c.SearchSongs([]*models.Track{kept, official}); err != nil {
+		t.Fatal(err)
+	}
+	if !kept.Present || kept.ID != "lib-slowed" {
+		t.Error("the downloaded fan edit should be found for the playlist")
+	}
+	if official.Present {
+		t.Error("the official song is not the fan edit: it must be downloaded")
+	}
+}

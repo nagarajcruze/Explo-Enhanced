@@ -61,6 +61,7 @@ VERSION_RE = re.compile(
 SAME_VERSION = {"aovivo": "live", "envivo": "live", "現場": "live", "现场": "live", "ライブ": "live",
                 "伴奏": "instrumental", "리믹스": "remix"}
 FAN_RE = re.compile(rf"\b(?:{FAN_EDIT})\b", re.I)
+EDIT_RE = re.compile(rf"{FAN_RE.pattern}|{VERSION_RE.pattern}", re.I)
 BRACKET_RE = re.compile(r"[(\[（【][^)\]）】]*[)\]）】]")
 # Not a performer: a date that YouTube put in the artist field, or a label / TV channel.
 DATE_RE = re.compile(r"^[A-Z][a-z]{2} \d{1,2}, \d{4}$")
@@ -261,7 +262,18 @@ def track_from(item, source, song_titles=()):
         track["videoTitle"] = title
         track["videoDurationMs"] = (item.get("duration_seconds") or 0) * 1000
         track["nameIsSong"] = norm(track["title"]) in song_titles
+        track["title"] = " ".join([track["title"], *lost_versions(title, track["title"])])
     return track
+
+
+def lost_versions(video_title, name):
+    """The version a kept video's song name lost: 'Thuli Thuli (Slowed Reverb)' -> ['(Slowed Reverb)'].
+    Without it the file looks like the official song, and the library check takes one for the other.
+    Versions count only in brackets ("| Love Duet Melody" describes the upload); fan edits anywhere."""
+    found = EDIT_RE.findall(" ".join(BRACKET_RE.findall(video_title))) + FAN_RE.findall(BRACKET_RE.sub(" ", video_title))
+    have = {norm(w) for w in name.split()}
+    lost = [w.title() if w.islower() else w for w in dict.fromkeys(found) if norm(w) not in have]
+    return ["(" + " ".join(lost) + ")"] if lost else []
 
 
 RETRY_WAIT = 2  # seconds, doubled each retry
