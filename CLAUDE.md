@@ -74,14 +74,24 @@ A kept video's song name is a guess from its title, so a library song counts as 
 - the languages differ;
 - the library song is more than 60 s longer than the video. (A video can cut a verse: a 283 s video of a 300 s song is real.)
 
+## Lossless upgrades (`src/upgrade`)
+
+`--upgrade-stats`, `--upgrade` and `--upgrade-file <path>` (also the Upgrades tab) work on the files under `DOWNLOAD_DIR`; the files on disk are the list, there is no database.
+
+- **Finding a file's Navidrome song** (`find`): `search3` by title, then the same title, length ±2 s, format and album. A tie is broken by the artist, then by the path (only real with "Report Real Path" on). Still a tie: `ambiguous`, never guessed.
+- **Replacing takes two scans** (`replace.go`). Navidrome keeps a song's ID for a moved file only when its tags (or its PID, or the path without extension) didn't change, so: (1) write the FLAC with the **old file's tags** to `UPGRADE_DIR`, move the old file to `.explo-trash` (`.ndignore`), scan, and check `getSong(id)` is now FLAC with its plays, else put everything back; (2) retag in place with MusicBrainz, scan, check again. Don't merge the two steps.
+- **Proof the FLAC is the song:** FLAC codec, length ±3 s, Chromaprint bit error rate ≤ 0.15 (same recording in two encodings: under 0.05; another song: 0.3 or more). The Soulseek file must be named with the title and the artist or album and have no version word the song lacks (`FILTER_LIST`).
+- **Files:** `upgrades.json` (written only by explo runs) and `upgrade-never.json` (written only by the web UI) in `WEB_DATA_PATH`; `upgrade.lock` stops two runs at once.
+- **Tests** use a fake Navidrome that scans a real folder with Navidrome's moved-file rules, a fake slskd peer, and an `fpcalc` stand-in built on ffmpeg's chromaprint muxer (`fakes_test.go`). The Docker image has the real `fpcalc` (`apk add chromaprint`).
+
 ## Tests
 
 ```bash
-go test ./src/...                                                        # Go: client, downloader, main, musicbrainz, util
+go test ./src/...                                                        # Go: client, downloader, main, musicbrainz, upgrade, util (needs ffmpeg)
 python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs ytmusicapi; makes no network calls
 ```
 
-- Results on 2026-12-10: **Go 30 tests passing, Python 137 checks passing.**
+- Results on 2026-12-10: **Go 44 tests passing, Python 137 checks passing.**
 - The Python test counts its checks instead of stopping at the first failure. It prints `N passed, M failed (lines …)`.
 - Use `-B`, or delete `__pycache__/` afterwards: it must not be committed.
 

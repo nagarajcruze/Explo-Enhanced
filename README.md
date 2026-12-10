@@ -38,6 +38,12 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
 - With `USE_SUBDIRECTORY=true`, imported playlists download into a folder named after the playlist instead of `Custom-<id>`.
 - Soulseek downloads get MusicBrainz IDs: the uploader's own tags are kept; otherwise MusicBrainz is asked, and an ID is written only for one certain recording (same title, credited singers, length ±3 s, same album when several fit). `Hukum - Thalaivar Alappara` gets the Jailer recording; the Telugu dub titled `Hukum` is never picked. Other tags are left alone unless `SLSKD_OVERWRITE_METADATA=true`.
 
+**Lossless upgrades (Navidrome + Soulseek)**
+- An **Upgrades** tab shows every song Explo downloaded with its Navidrome plays and stars, the most played songs, and what was upgraded.
+- A song played 3 times or starred is replaced by a FLAC from Soulseek (`--upgrade`, `UPGRADE_SCHEDULE`, or "Upgrade now" on the tab). It goes to `UPGRADE_DIR/AlbumArtist/Album/05 - Title.flac` with MusicBrainz tags: `My Replay Mix/Hukum - Thalaivar Alappara.opus` → `Anirudh Ravichander/Jailer/05 - Hukum - Thalaivar Alappara.flac`.
+- The song keeps its Navidrome ID, so plays, stars and playlists stay with it. The FLAC must be the same length (±3 s) and sound the same (Chromaprint fingerprint); if Navidrome doesn't keep the ID, the old file is put back. Replaced files wait 14 days in `.explo-trash`.
+- Kept videos ("[Unknown Album]") are never upgraded. A song can be marked "Never".
+
 **Other fixes**
 - Imported playlist caches keep the main artist, MusicBrainz ID, video ID and duration after a run (they were being dropped).
 - The run log shows the playlist's name and download folder next to its `custom-…` ID.
