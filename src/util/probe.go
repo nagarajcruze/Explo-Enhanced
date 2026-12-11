@@ -11,10 +11,12 @@ import (
 
 // Probed is what ffprobe tells about an audio file.
 type Probed struct {
-	Seconds int
-	Codec   string            // of the audio stream: "flac", "opus", "mp3", "aac", …
-	BitRate int               // kbps
-	Tags    map[string]string // lowercased keys
+	Seconds    int
+	Codec      string            // of the audio stream: "flac", "opus", "mp3", "aac", …
+	BitRate    int               // kbps
+	SampleRate int               // Hz
+	BitDepth   int               // bits per sample of lossless audio; 0 when not reported
+	Tags       map[string]string // lowercased keys
 }
 
 func Probe(path string) (Probed, error) {
@@ -29,9 +31,11 @@ func Probe(path string) (Probed, error) {
 			Tags     map[string]string `json:"tags"`
 		} `json:"format"`
 		Streams []struct {
-			CodecType string            `json:"codec_type"`
-			CodecName string            `json:"codec_name"`
-			Tags      map[string]string `json:"tags"`
+			CodecType  string            `json:"codec_type"`
+			CodecName  string            `json:"codec_name"`
+			SampleRate string            `json:"sample_rate"`
+			Bits       string            `json:"bits_per_raw_sample"`
+			Tags       map[string]string `json:"tags"`
 		} `json:"streams"`
 	}
 	if err := json.Unmarshal([]byte(out), &raw); err != nil {
@@ -44,6 +48,8 @@ func Probe(path string) (Probed, error) {
 	for _, s := range raw.Streams {
 		if s.CodecType == "audio" && p.Codec == "" { // Ogg/Opus keeps its tags on the stream
 			p.Codec = s.CodecName
+			p.SampleRate, _ = strconv.Atoi(s.SampleRate)
+			p.BitDepth, _ = strconv.Atoi(s.Bits)
 			tagSets = append(tagSets, s.Tags)
 		}
 	}

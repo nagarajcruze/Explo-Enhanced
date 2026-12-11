@@ -69,12 +69,15 @@ func (u *Upgrader) prepare(s Song) (*plan, error) {
 	// Soulseek needs every search word in the file's path: search the main artist only.
 	title := old.Tags["title"]
 	track := models.Track{Title: title, CleanTitle: util.CleanSearchTitle(title), Artist: artists[0], MainArtist: artists[0], Album: old.Tags["album"]}
-	if p.flac, err = u.Slskd.FetchLossless(track, old.Seconds); err != nil {
-		return p, fmt.Errorf("no lossless copy: %w", err)
+	var flac util.Probed
+	accept := func(path string) error { // a rejected file is deleted, and the next one is tried
+		if flac, err = u.verify(old, p.oldPath, path); err != nil {
+			removeDownload(path)
+		}
+		return err
 	}
-	flac, err := u.verify(old, p.oldPath, p.flac)
-	if err != nil {
-		return p, err
+	if p.flac, err = u.Slskd.FetchLossless(track, old.Seconds, accept); err != nil {
+		return p, fmt.Errorf("no lossless copy: %w", err)
 	}
 	p.final = finalTags(p.oldTags, flac.Tags, artists[0], u.lookup(old, artists))
 	return p, p.place(u.Cfg.Dir)
@@ -175,6 +178,9 @@ func (u *Upgrader) verify(old util.Probed, oldPath, flac string) (util.Probed, e
 	if p.Codec != "flac" {
 		return p, fmt.Errorf("the download is %s, not FLAC", p.Codec)
 	}
+	if p.SampleRate < 44100 || p.BitDepth < 16 {
+		return p, fmt.Errorf("the FLAC is %d-bit/%.1f kHz, below CD quality", p.BitDepth, float64(p.SampleRate)/1000)
+	}
 	if util.Abs(p.Seconds-old.Seconds) > 3 {
 		return p, fmt.Errorf("the FLAC is %d s, the song %d s", p.Seconds, old.Seconds)
 	}
@@ -186,11 +192,20 @@ func (u *Upgrader) verify(old util.Probed, oldPath, flac string) (util.Probed, e
 	if err != nil {
 		return p, err
 	}
-	if ber := bitErrorRate(a, b); ber > maxBitErrorRate {
+	ber := bitErrorRate(a, b)
+	if ber > maxBitErrorRate {
 		return p, fmt.Errorf("the FLAC sounds like another recording (fingerprint difference %.2f)", ber)
-	} else {
-		slog.Info("upgrade: FLAC is the same recording", "fingerprint_difference", fmt.Sprintf("%.3f", ber))
 	}
+	spec, err := spectrum(flac)
+	if err != nil {
+		return p, err
+	}
+	hz, drop := cliff(spec)
+	if drop >= maxCliffDB {
+		return p, fmt.Errorf("the FLAC was made from a lossy file: its sound stops at %.1f kHz (drop of %.0f dB)", hz/1000, drop)
+	}
+	slog.Info("upgrade: FLAC is the same recording, in real CD quality", "fingerprint_difference", fmt.Sprintf("%.3f", ber),
+		"sound_drop_db", fmt.Sprintf("%.0f", drop), "at_khz", fmt.Sprintf("%.1f", hz/1000))
 	return p, nil
 }
 

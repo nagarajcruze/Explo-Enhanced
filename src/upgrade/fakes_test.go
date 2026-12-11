@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -257,7 +259,8 @@ func fakeSoulseek(t *testing.T, slskdDir string, share map[string]string) *downl
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "search-1", "isComplete": true, "fileCount": len(share)})
 		case r.Method == http.MethodGet && p == "/api/v0/searches/search-1/responses":
 			var files []map[string]any
-			for name, local := range share {
+			for _, name := range slices.Sorted(maps.Keys(share)) { // offered in name order
+				local := share[name]
 				pr, _ := util.Probe(local)
 				st, _ := os.Stat(local)
 				files = append(files, map[string]any{"filename": name, "size": st.Size(), "extension": strings.TrimPrefix(filepath.Ext(local), "."),

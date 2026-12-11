@@ -18,8 +18,9 @@ var LosslessPoll = 5 * time.Second
 
 // FetchLossless downloads a FLAC copy of a song from Soulseek and returns its local path.
 // Only files named with the title and the artist or album, within 3 s of the song's length,
-// and without a version word the song lacks (live, remix, …) are tried.
-func (c *Slskd) FetchLossless(track models.Track, seconds int) (string, error) {
+// and without a version word the song lacks (live, remix, …) are tried, one after another until
+// accept takes one.
+func (c *Slskd) FetchLossless(track models.Track, seconds int, accept func(path string) error) (string, error) {
 	lc := *c
 	lc.Cfg.Filters.Extensions = []string{"flac"}
 	lc.Cfg.Filters.MinBitRate = 0 // a FLAC's bit rate says nothing about its quality
@@ -41,10 +42,12 @@ func (c *Slskd) FetchLossless(track models.Track, seconds int) (string, error) {
 	for i, f := range files {
 		path, err := lc.fetch(f, &t)
 		if err == nil {
-			return path, nil
+			if err = accept(path); err == nil {
+				return path, nil
+			}
 		}
 		last = err
-		slog.Info("lossless download failed, trying the next file", "attempt", i+1, "file", f.Name, "err", err.Error())
+		slog.Info("lossless file not used, trying the next one", "attempt", i+1, "file", f.Name, "err", err.Error())
 	}
 	return "", fmt.Errorf("no FLAC could be downloaded for %s - %s: %w", t.CleanTitle, t.MainArtist, last)
 }
