@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"sort"
 	"sync"
 
 	"explo/src/upgrade"
@@ -17,6 +18,27 @@ func (s *Server) registerUpgradeRoutes() {
 	s.mux.Handle("GET /api/ui/upgrades", s.auth(s.handleGetUpgrades))
 	s.mux.Handle("POST /api/ui/upgrades/never", s.auth(s.handleSetNever))
 	s.mux.Handle("POST /api/ui/upgrades/run", s.auth(s.manualRun.HandleUpgradeRun))
+	s.mux.Handle("GET /api/ui/quality", s.auth(s.handleGetQuality))
+}
+
+// handleGetQuality returns the last quality check: the count of each verdict, and every FLAC
+// that isn't real CD quality (the real ones can be thousands).
+func (s *Server) handleGetQuality(w http.ResponseWriter, r *http.Request) {
+	rep, err := upgrade.LoadQuality(s.cfg.WebDataDir)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	counts := map[string]int{}
+	problems := []upgrade.Quality{}
+	for _, q := range rep.Files {
+		counts[q.Verdict]++
+		if q.Verdict != upgrade.QualityReal {
+			problems = append(problems, q)
+		}
+	}
+	sort.Slice(problems, func(i, j int) bool { return problems[i].Path < problems[j].Path })
+	writeJSON(w, map[string]any{"updated": rep.Updated, "folder": rep.Folder, "counts": counts, "problems": problems})
 }
 
 // handleGetUpgrades returns what the last explo upgrade run saved, plus the never list.

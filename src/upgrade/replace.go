@@ -178,9 +178,6 @@ func (u *Upgrader) verify(old util.Probed, oldPath, flac string) (util.Probed, e
 	if p.Codec != "flac" {
 		return p, fmt.Errorf("the download is %s, not FLAC", p.Codec)
 	}
-	if p.SampleRate < 44100 || p.BitDepth < 16 {
-		return p, fmt.Errorf("the FLAC is %d-bit/%.1f kHz, below CD quality", p.BitDepth, float64(p.SampleRate)/1000)
-	}
 	if util.Abs(p.Seconds-old.Seconds) > 3 {
 		return p, fmt.Errorf("the FLAC is %d s, the song %d s", p.Seconds, old.Seconds)
 	}
@@ -196,16 +193,12 @@ func (u *Upgrader) verify(old util.Probed, oldPath, flac string) (util.Probed, e
 	if ber > maxBitErrorRate {
 		return p, fmt.Errorf("the FLAC sounds like another recording (fingerprint difference %.2f)", ber)
 	}
-	spec, err := spectrum(flac)
-	if err != nil {
-		return p, err
-	}
-	hz, drop := cliff(spec)
-	if drop >= maxCliffDB {
-		return p, fmt.Errorf("the FLAC was made from a lossy file: its sound stops at %.1f kHz (drop of %.0f dB)", hz/1000, drop)
+	q := judge(flac)
+	if q.Verdict != QualityReal {
+		return p, errors.New(q.Note)
 	}
 	slog.Info("upgrade: FLAC is the same recording, in real CD quality", "fingerprint_difference", fmt.Sprintf("%.3f", ber),
-		"sound_drop_db", fmt.Sprintf("%.0f", drop), "at_khz", fmt.Sprintf("%.1f", hz/1000))
+		"sound_drop_db", q.DropDB, "at_khz", q.CutKHz)
 	return p, nil
 }
 

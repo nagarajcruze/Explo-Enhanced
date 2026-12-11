@@ -7,8 +7,9 @@
  */
 
 import { useState, useEffect, useCallback } from 'react'
-import { fetchUpgrades, setNeverUpgrade, startUpgradeRun, fetchRunStatus } from '../lib/api'
+import { fetchUpgrades, fetchQuality, setNeverUpgrade, startUpgradeRun, fetchRunStatus } from '../lib/api'
 import { Button, SectionLabel } from './ui/common'
+import { DirInput } from './ui/DirInput'
 
 const STATUS = {
   eligible: { label: 'Ready', cls: 'text-accent', hint: 'Played or starred enough: upgraded on the next upgrade run' },
@@ -24,6 +25,78 @@ const CAN_UPGRADE = new Set(['eligible', 'waiting', 'failed', 'never'])
 const FILTERS = ['all', 'eligible', 'waiting', 'failed', 'never', 'lossless', 'no-album', 'not-in-library', 'ambiguous']
 
 const fmtDate = s => (s ? new Date(s).toLocaleString() : '')
+
+const VERDICT = {
+  real: { label: 'Real CD quality', cls: 'text-muted' },
+  lossy: { label: 'Made from lossy', cls: 'text-danger', hint: 'Made from an MP3, AAC or Opus: the sound stops sharply below 21 kHz' },
+  'below-cd': { label: 'Below CD quality', cls: 'text-danger', hint: 'Under 16-bit or 44.1 kHz' },
+  unreadable: { label: 'Unreadable', cls: 'text-muted', hint: 'ffmpeg could not read it as FLAC' },
+}
+
+// The FLACs in a folder you choose, checked for real CD quality. Read only: nothing is changed.
+function QualitySection({ quality, running, run, message }) {
+  const [folder, setFolder] = useState(quality.folder || '')
+  const counts = quality.counts || {}
+  const total = Object.values(counts).reduce((a, b) => a + b, 0)
+  const problems = quality.problems || []
+  const checked = quality.updated && !quality.updated.startsWith('0001')
+  return (
+    <div>
+      <SectionLabel>Quality check</SectionLabel>
+      <p className="text-[12px] text-muted mb-3">
+        Checks every FLAC in a folder and its subfolders: is it at least 16-bit/44.1 kHz, and not made from an MP3, AAC or Opus?
+        Use the folder as Explo sees it (inside Docker, the mounted path). Files checked before and unchanged are skipped.
+      </p>
+      <div className="flex gap-2 items-start flex-wrap">
+        <div className="flex-1 min-w-[240px]"><DirInput value={folder} onChange={setFolder} placeholder="/music/Anirudh Ravichander" /></div>
+        <Button disabled={running || !folder.startsWith('/')} onClick={() => run('quality', '', folder)}>Check</Button>
+      </div>
+      {message && <p className="text-[12px] text-muted mt-3">{message}</p>}
+      {checked && (
+        <>
+          <div className="text-[12px] text-muted mt-3">Last checked {quality.folder} on {fmtDate(quality.updated)}</div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-3">
+            <Tile label="FLACs checked" value={total} />
+            {Object.entries(VERDICT).map(([k, v]) => <Tile key={k} label={v.label} value={counts[k] || 0} hint={v.hint} />)}
+          </div>
+          {problems.length === 0 ? <p className="text-[12px] text-muted mt-3">Every FLAC checked is real CD quality.</p> : (
+            <div className="overflow-x-auto mt-3">
+              <table className="w-full text-[12px] border-collapse">
+                <thead>
+                  <tr className="text-muted text-left">
+                    <th className="font-normal py-1.5 pr-3">File</th>
+                    <th className="font-normal py-1.5 pr-3">Verdict</th>
+                    <th className="font-normal py-1.5 pr-3">Format</th>
+                    <th className="font-normal py-1.5">Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {problems.map(q => {
+                    const v = VERDICT[q.verdict] || { label: q.verdict, cls: 'text-muted' }
+                    const slash = q.path.lastIndexOf('/')
+                    return (
+                      <tr key={q.path} className="border-t border-ui-border align-top">
+                        <td className="py-1.5 pr-3 max-w-[320px]" title={q.path}>
+                          <div className="text-white truncate">{q.path.slice(slash + 1)}</div>
+                          <div className="text-muted truncate">{q.path.slice(0, slash)}</div>
+                        </td>
+                        <td className={`py-1.5 pr-3 whitespace-nowrap ${v.cls}`} title={v.hint}>{v.label}</td>
+                        <td className="py-1.5 pr-3 text-muted whitespace-nowrap">
+                          {q.sampleRate ? `${q.bitDepth}-bit/${q.sampleRate / 1000} kHz` : ''}
+                        </td>
+                        <td className="py-1.5 text-muted">{q.note}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
 
 function Tile({ label, value, hint }) {
   return (
@@ -57,13 +130,16 @@ function TopPlayed({ songs }) {
 
 export default function UpgradesSection() {
   const [data, setData] = useState(null)
+  const [quality, setQuality] = useState(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [running, setRunning] = useState(false)
+  const [lastMode, setLastMode] = useState('')
   const [filter, setFilter] = useState('all')
 
   const load = useCallback(() => {
     fetchUpgrades().then(setData).catch(e => setError(e.message))
+    fetchQuality().then(setQuality).catch(e => setError(e.message))
   }, [])
   useEffect(() => { load() }, [load])
 
@@ -82,9 +158,10 @@ export default function UpgradesSection() {
     return () => clearInterval(id)
   }, [running, load])
 
-  const run = (mode, path) => {
+  const run = (mode, path, folder) => {
     setMessage('')
-    startUpgradeRun(mode, path)
+    setLastMode(mode)
+    startUpgradeRun(mode, path, folder)
       .then(() => { setRunning(true); setMessage('Running… live output is on the Home tab.') })
       .catch(e => setMessage(e.conflict ? 'Another run is in progress; try again when it ends.' : e.message))
   }
@@ -92,7 +169,7 @@ export default function UpgradesSection() {
   const toggleNever = (path, never) => setNeverUpgrade(path, never).then(load).catch(e => setMessage(e.message))
 
   if (error) return <p className="mt-6 text-[12px] text-danger">{error}</p>
-  if (!data) return <p className="mt-6 text-[12px] text-muted">Loading…</p>
+  if (!data || !quality) return <p className="mt-6 text-[12px] text-muted">Loading…</p>
 
   const never = new Set(data.never)
   const songs = (data.state.songs || []).map(s =>
@@ -118,7 +195,7 @@ export default function UpgradesSection() {
               title="Upgrade the ready songs now (at most UPGRADE_MAX_PER_RUN)">Upgrade ready songs</Button>
           </div>
         </div>
-        {message && <p className="text-[12px] text-muted mt-3">{message}</p>}
+        {message && lastMode !== 'quality' && <p className="text-[12px] text-muted mt-3">{message}</p>}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -209,6 +286,8 @@ export default function UpgradesSection() {
           </div>
         )}
       </div>
+
+      <QualitySection quality={quality} running={running} run={run} message={lastMode === 'quality' ? message : ''} />
     </div>
   )
 }

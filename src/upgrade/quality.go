@@ -4,10 +4,18 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"io/fs"
+	"log/slog"
 	"math"
 	"math/cmplx"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
+	"strings"
+	"time"
+
+	"explo/src/util"
 )
 
 const (
@@ -124,3 +132,190 @@ const (
 	cliffFromHz = 12000.0
 	cliffToHz   = 21000.0 // real CDs made from 48 kHz masters may stop at 21.5-22 kHz
 )
+
+// Verdicts of the quality check.
+const (
+	QualityReal       = "real"       // 16-bit/44.1 kHz or better, and sound up to the top
+	QualityLossy      = "lossy"      // made from an MP3, AAC or Opus: the sound stops at a cliff
+	QualityLowRes     = "below-cd"   // under 16-bit or 44.1 kHz
+	QualityUnreadable = "unreadable" // ffmpeg can't read it, or it isn't FLAC inside
+)
+
+// Quality is one FLAC's check.
+type Quality struct {
+	Path       string    `json:"path"` // as Explo sees it
+	Size       int64     `json:"size"`
+	Modified   time.Time `json:"modified"`
+	SampleRate int       `json:"sampleRate"`
+	BitDepth   int       `json:"bitDepth"`
+	CutKHz     float64   `json:"cutKHz"` // where the sharpest drop ends
+	DropDB     float64   `json:"dropDB"`
+	Verdict    string    `json:"verdict"`
+	Note       string    `json:"note,omitempty"`
+}
+
+// judge checks one FLAC: real CD quality, or why not (in Note).
+func judge(path string) Quality {
+	q := Quality{Path: path}
+	p, err := util.Probe(path)
+	switch {
+	case err != nil:
+		q.Verdict, q.Note = QualityUnreadable, err.Error()
+		return q
+	case p.Codec != "flac" || p.SampleRate == 0:
+		q.Verdict, q.Note = QualityUnreadable, fmt.Sprintf("no FLAC audio in the file (%q)", p.Codec)
+		return q
+	}
+	q.SampleRate, q.BitDepth = p.SampleRate, p.BitDepth
+	if p.SampleRate < 44100 || p.BitDepth < 16 {
+		q.Verdict, q.Note = QualityLowRes, fmt.Sprintf("the FLAC is %d-bit/%.1f kHz, below CD quality", p.BitDepth, float64(p.SampleRate)/1000)
+		return q
+	}
+	spec, err := spectrum(path)
+	if err != nil {
+		q.Verdict, q.Note = QualityUnreadable, err.Error()
+		return q
+	}
+	hz, drop := cliff(spec)
+	q.CutKHz, q.DropDB = math.Round(hz/100)/10, math.Round(drop)
+	if drop >= maxCliffDB {
+		q.Verdict, q.Note = QualityLossy, fmt.Sprintf("the FLAC was made from a lossy file: its sound stops at %.1f kHz (drop of %.0f dB)", hz/1000, drop)
+		return q
+	}
+	q.Verdict = QualityReal
+	return q
+}
+
+// QualityReport is quality.json: every FLAC checked so far, by path. Only explo runs write it.
+type QualityReport struct {
+	Updated time.Time          `json:"updated"`
+	Folder  string             `json:"folder"` // the last folder checked
+	Files   map[string]Quality `json:"files"`
+}
+
+const qualityFile = "quality.json"
+
+func LoadQuality(dataDir string) (*QualityReport, error) {
+	r := &QualityReport{}
+	if err := readJSON(filepath.Join(dataDir, qualityFile), r); err != nil {
+		return nil, err
+	}
+	if r.Files == nil {
+		r.Files = map[string]Quality{}
+	}
+	return r, nil
+}
+
+// CheckQuality checks every FLAC under folder (subfolders too; hidden ones and the trash are
+// skipped) and saves the results to quality.json as it goes. A file checked before and unchanged
+// since (same size and time) is not checked again, so a stopped run picks up where it was.
+func CheckQuality(folder, dataDir string) (*QualityReport, error) {
+	folder = filepath.Clean(folder)
+	r, err := LoadQuality(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	todo, err := r.update(folder)
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("quality: checking FLACs", "folder", folder, "new_or_changed", len(todo))
+	jobs, results := make(chan Quality), make(chan Quality)
+	for range max(1, runtime.NumCPU()) {
+		go func() {
+			for q := range jobs {
+				res := judge(q.Path)
+				res.Size, res.Modified = q.Size, q.Modified
+				results <- res
+			}
+		}()
+	}
+	go func() {
+		for _, q := range todo {
+			jobs <- q
+		}
+		close(jobs)
+	}()
+	for i := range todo { // the one writer of the report
+		q := <-results
+		r.Files[q.Path] = q
+		if (i+1)%100 == 0 {
+			slog.Info("quality: progress", "checked", i+1, "of", len(todo))
+			if err := r.save(dataDir); err != nil {
+				return r, err
+			}
+		}
+	}
+	if err := r.save(dataDir); err != nil {
+		return r, err
+	}
+	logQuality(r.under(folder))
+	return r, nil
+}
+
+// update forgets files under folder that are gone and returns the FLACs to check: new or changed.
+func (r *QualityReport) update(folder string) ([]Quality, error) {
+	seen := map[string]bool{}
+	var todo []Quality
+	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
+		if err != nil && path == folder {
+			return err
+		}
+		if err != nil { // one unreadable folder doesn't stop a library check
+			slog.Warn("quality: skipped", "path", path, "err", err.Error())
+			return nil
+		}
+		hidden := strings.HasPrefix(d.Name(), ".") && path != folder
+		if d.IsDir() && hidden {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || hidden || !strings.EqualFold(filepath.Ext(path), ".flac") {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		seen[path] = true
+		if old, ok := r.Files[path]; ok && old.Size == info.Size() && old.Modified.Equal(info.ModTime()) {
+			return nil
+		}
+		todo = append(todo, Quality{Path: path, Size: info.Size(), Modified: info.ModTime()})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range r.under(folder) {
+		if !seen[q.Path] {
+			delete(r.Files, q.Path)
+		}
+	}
+	r.Folder, r.Updated = folder, time.Now()
+	return todo, nil
+}
+
+// under: the checked files inside folder.
+func (r *QualityReport) under(folder string) []Quality {
+	var out []Quality
+	for p, q := range r.Files {
+		if p == folder || strings.HasPrefix(p, folder+string(filepath.Separator)) {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func (r *QualityReport) save(dataDir string) error {
+	r.Updated = time.Now()
+	return writeJSON(filepath.Join(dataDir, qualityFile), r)
+}
+
+func logQuality(files []Quality) {
+	count := map[string]int{}
+	for _, q := range files {
+		count[q.Verdict]++
+	}
+	slog.Info("quality: done", "flacs", len(files), "real_cd_quality", count[QualityReal], "made_from_lossy", count[QualityLossy],
+		"below_cd_quality", count[QualityLowRes], "unreadable", count[QualityUnreadable])
+}

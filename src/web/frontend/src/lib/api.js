@@ -285,11 +285,19 @@ export async function setNeverUpgrade(path, never) {
   if (!res.ok) throw new Error(await res.text())
 }
 
-// mode: 'stats' (refresh plays), 'run' (upgrade ready songs) or 'file' (upgrade path now)
-export async function startUpgradeRun(mode, path = '') {
+export async function fetchQuality() {
+  const res = await apiFetch('/api/ui/quality')
+  if (!res.ok) throw new Error(await res.text())
+  return res.json()
+}
+
+// mode: 'stats' (refresh plays), 'run' (upgrade ready songs), 'file' (upgrade path now) or
+// 'quality' (check the FLACs in folder)
+export async function startUpgradeRun(mode, path = '', folder = '') {
   const form = new FormData()
   form.set('mode', mode)
   if (path) form.set('path', path)
+  if (folder) form.set('folder', folder)
   const res = await apiFetch('/api/ui/upgrades/run', { method: 'POST', body: form })
   if (res.status === 409) throw Object.assign(new Error('already running'), { conflict: true })
   if (!res.ok) throw new Error(await res.text())

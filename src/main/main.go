@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"explo/src/logging"
 	"explo/src/models"
+	"explo/src/upgrade"
 	"explo/src/web/backend"
 	"explo/src/web/backend/playlist"
 	"fmt"
@@ -148,6 +149,14 @@ func main() {
 
 	if cfg.Flags.SearchMBID != "" {
 		runSearchTest(&cfg, httpClient)
+		return
+	}
+
+	if cfg.Flags.QualityCheck != "" {
+		if _, err := upgrade.CheckQuality(cfg.Flags.QualityCheck, cfg.ServerCfg.WebDataDir); err != nil {
+			slog.Error("quality check failed", "err", err.Error())
+			os.Exit(1)
+		}
 		return
 	}
 

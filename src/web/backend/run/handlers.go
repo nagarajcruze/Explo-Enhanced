@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"fmt"
+	"os"
 	"path/filepath"
 )
 
@@ -144,8 +145,15 @@ func (mr *ManualRun) HandleUpgradeRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		args = append(args, "--upgrade-file", path)
+	case "quality":
+		folder := r.FormValue("folder")
+		if info, err := os.Stat(folder); !filepath.IsAbs(folder) || err != nil || !info.IsDir() {
+			http.Error(w, "need a folder, as a full path Explo can see", http.StatusBadRequest)
+			return
+		}
+		args = append(args, "--quality-check="+filepath.Clean(folder))
 	default:
-		http.Error(w, "mode must be stats, run or file", http.StatusBadRequest)
+		http.Error(w, "mode must be stats, run, file or quality", http.StatusBadRequest)
 		return
 	}
 	if err := mr.startRun(args); err != nil {

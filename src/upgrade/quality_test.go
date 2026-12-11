@@ -12,6 +12,7 @@ import (
 func lossyCopy(t *testing.T, src, dst, ext string, codec ...string) {
 	t.Helper()
 	mid := filepath.Join(t.TempDir(), "mid."+ext)
+	_ = os.MkdirAll(filepath.Dir(dst), 0755)
 	for _, args := range [][]string{append(append([]string{"-i", src}, codec...), mid), {"-i", mid, "-ar", "44100", "-sample_fmt", "s16", dst}} {
 		if out, err := exec.Command("ffmpeg", append([]string{"-v", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("ffmpeg: %v %s", err, out)
@@ -116,5 +117,74 @@ func TestCliff(t *testing.T) {
 		if (drop >= maxCliffDB) != c.refused || (c.refused && hz != c.hz) {
 			t.Errorf("%s: cliff at %.0f Hz, drop %.0f dB", c.name, hz, drop)
 		}
+	}
+}
+
+func TestCheckQuality(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	lib, data := t.TempDir(), t.TempDir()
+	real := filepath.Join(lib, "Anirudh Ravichander", "Jailer", "05 - Hukum.flac")
+	song(t, real, 1, 30)
+	fake := filepath.Join(lib, "Anirudh Ravichander", "Leo", "02 - Badass.flac") // two folders down
+	lossyCopy(t, real, fake, "mp3", "-c:a", "libmp3lame", "-b:a", "128k")
+	low := filepath.Join(lib, "Old", "low.flac")
+	_ = os.MkdirAll(filepath.Dir(low), 0755)
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-i", real, "-ar", "22050", "-sample_fmt", "s16", low).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	broken := filepath.Join(lib, "Old", "broken.flac")
+	_ = os.WriteFile(broken, []byte("not audio"), 0644)
+	_ = copyFile(fake, filepath.Join(lib, ".explo-trash", "old.flac")) // hidden folders are skipped
+	song(t, filepath.Join(lib, "Old", "song.opus"), 1, 30)             // only FLACs are checked
+
+	rep, err := CheckQuality(lib+"/", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{real: QualityReal, fake: QualityLossy, low: QualityLowRes, broken: QualityUnreadable}
+	if len(rep.Files) != len(want) {
+		t.Fatalf("checked %d files, want %d: %v", len(rep.Files), len(want), rep.Files)
+	}
+	for path, verdict := range want {
+		if q := rep.Files[path]; q.Verdict != verdict {
+			t.Errorf("%s: %s (%s), want %s", path, q.Verdict, q.Note, verdict)
+		}
+	}
+	if q := rep.Files[fake]; !strings.Contains(q.Note, "made from a lossy file") || q.CutKHz < 15 || q.CutKHz > 18 {
+		t.Errorf("fake: %+v", q)
+	}
+
+	// A second run reuses unchanged files, checks changed ones and forgets deleted ones.
+	saved, _ := LoadQuality(data)
+	q := saved.Files[real]
+	q.Note = "from the first run"
+	saved.Files[real] = q
+	if err := saved.save(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(low); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(real, broken); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = CheckQuality(lib, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Files[real].Note != "from the first run" || rep.Files[broken].Verdict != QualityReal {
+		t.Errorf("unchanged file must not be checked again, changed one must: %+v %+v", rep.Files[real], rep.Files[broken])
+	}
+	if _, ok := rep.Files[low]; ok || len(rep.Files) != 3 {
+		t.Errorf("deleted file still listed: %v", rep.Files)
+	}
+	// Checking one artist leaves the rest of the report alone.
+	if rep, err = CheckQuality(filepath.Join(lib, "Anirudh Ravichander", "Leo"), data); err != nil || len(rep.Files) != 3 {
+		t.Fatalf("%v %v", err, rep.Files)
+	}
+	if _, err := CheckQuality(filepath.Join(lib, "missing"), data); err == nil {
+		t.Error("a missing folder must be an error")
 	}
 }

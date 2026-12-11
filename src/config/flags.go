@@ -27,7 +27,7 @@ func (cfg *Config) GetFlags() error {
 	var refreshOnly bool
 	var cleanDownloads bool
 	var upgrade, upgradeStats bool
-	var upgradeFile string
+	var upgradeFile, qualityCheck string
 	// Long flags
 	flag.StringVarP(&configPath, "config", "c", ".env", "Path of the configuration file")
 	flag.StringVarP(&playlist, "playlist", "p", "weekly-exploration", "Playlist where to get tracks. Supported: weekly-exploration, weekly-jams, daily-jams, on-repeat, fresh-releases")
@@ -43,6 +43,7 @@ func (cfg *Config) GetFlags() error {
 	flag.BoolVar(&upgrade, "upgrade", false, "Upgrade often played or starred Explo downloads to lossless (FLAC from Soulseek) and exit")
 	flag.BoolVar(&upgradeStats, "upgrade-stats", false, "Refresh the play stats of Explo downloads for the dashboard and exit")
 	flag.StringVar(&upgradeFile, "upgrade-file", "", "Upgrade one downloaded song now (path relative to DOWNLOAD_DIR) and exit")
+	flag.StringVar(&qualityCheck, "quality-check", "", "Check every FLAC in this folder and its subfolders for real CD quality (not made from MP3/AAC/Opus) and exit")
 
 	flag.Parse()
 
@@ -77,6 +78,7 @@ func (cfg *Config) GetFlags() error {
 	cfg.Flags.SearchMBID = searchMBID
 	cfg.Flags.RefreshOnly = refreshOnly
 	cfg.Flags.CleanDownloads = cleanDownloads
+	cfg.Flags.QualityCheck = qualityCheck
 	switch {
 	case upgradeFile != "":
 		cfg.Flags.Upgrade, cfg.Flags.UpgradeFile = "file", upgradeFile

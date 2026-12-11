@@ -44,6 +44,7 @@ type Flags struct {
 	CleanDownloads bool
 	Upgrade        string // "", "stats" (stats only), "run" (upgrade eligible songs) or "file" (UpgradeFile only)
 	UpgradeFile    string // path relative to DOWNLOAD_DIR
+	QualityCheck   string // folder whose FLACs --quality-check checks
 }
 
 // UpgradeConfig: lossless upgrades of the songs Explo downloaded, chosen by Navidrome play stats.

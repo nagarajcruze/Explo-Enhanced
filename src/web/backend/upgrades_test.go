@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,5 +42,30 @@ func TestNeverList(t *testing.T) {
 	}
 	if never, _ := upgrade.LoadNever(s.cfg.WebDataDir); never["My Mix/Hukum.opus"] {
 		t.Fatal("still never")
+	}
+}
+
+func TestQualityShowsProblemsAndCounts(t *testing.T) {
+	data := t.TempDir()
+	s := &Server{cfg: config.ServerConfig{WebDataDir: data}}
+	report := `{"folder":"/music","files":{
+		"/music/a.flac":{"path":"/music/a.flac","verdict":"real"},
+		"/music/b.flac":{"path":"/music/b.flac","verdict":"real"},
+		"/music/c.flac":{"path":"/music/c.flac","verdict":"lossy","cutKHz":16.5,"dropDB":48}}}`
+	if err := os.WriteFile(filepath.Join(data, "quality.json"), []byte(report), 0644); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.handleGetQuality(w, httptest.NewRequest("GET", "/api/ui/quality", nil))
+	var got struct {
+		Folder   string            `json:"folder"`
+		Counts   map[string]int    `json:"counts"`
+		Problems []upgrade.Quality `json:"problems"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Folder != "/music" || got.Counts["real"] != 2 || got.Counts["lossy"] != 1 || len(got.Problems) != 1 || got.Problems[0].CutKHz != 16.5 {
+		t.Fatalf("%+v", got)
 	}
 }
