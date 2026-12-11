@@ -43,6 +43,7 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
 - A song played 3 times or starred is replaced by a FLAC from Soulseek (`--upgrade`, `UPGRADE_SCHEDULE`, or "Upgrade now" on the tab). It goes to `UPGRADE_DIR/AlbumArtist/Album/05 - Title.flac` with MusicBrainz tags: `My Replay Mix/Hukum - Thalaivar Alappara.opus` → `Anirudh Ravichander/Jailer/05 - Hukum - Thalaivar Alappara.flac`.
 - The song keeps its Navidrome ID, so plays, stars and playlists stay with it. The FLAC must be the same length (±3 s) and sound the same (Chromaprint fingerprint), and be real CD quality: 16-bit/44.1 kHz or better and not made from an MP3/AAC/Opus (a lossy file's sound stops at 16–20 kHz); if Navidrome doesn't keep the ID, the old file is put back. Replaced files wait 14 days in `.explo-trash`.
 - Kept videos ("[Unknown Album]") are never upgraded. A song can be marked "Never".
+- **Quality check** (`--quality-check=/music/Anirudh Ravichander`, or "Quality check" on the Upgrades tab): checks every FLAC in a folder and its subfolders and lists the ones below CD quality or made from an MP3/AAC/Opus ("its sound stops at 16.5 kHz"). It only reads; files checked before and unchanged are skipped.
 
 **Other fixes**
 - Imported playlist caches keep the main artist, MusicBrainz ID, video ID and duration after a run (they were being dropped).
