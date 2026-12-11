@@ -41,7 +41,7 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
 **Lossless upgrades (Navidrome + Soulseek)**
 - An **Upgrades** tab shows every song Explo downloaded with its Navidrome plays and stars, the most played songs, and what was upgraded.
 - A song played 3 times or starred is replaced by a FLAC from Soulseek (`--upgrade`, `UPGRADE_SCHEDULE`, or "Upgrade now" on the tab). It goes to `UPGRADE_DIR/AlbumArtist/Album/05 - Title.flac` with MusicBrainz tags: `My Replay Mix/Hukum - Thalaivar Alappara.opus` → `Anirudh Ravichander/Jailer/05 - Hukum - Thalaivar Alappara.flac`.
-- The song keeps its Navidrome ID, so plays, stars and playlists stay with it. The FLAC must be the same length (±3 s) and sound the same (Chromaprint fingerprint); if Navidrome doesn't keep the ID, the old file is put back. Replaced files wait 14 days in `.explo-trash`.
+- The song keeps its Navidrome ID, so plays, stars and playlists stay with it. The FLAC must be the same length (±3 s) and sound the same (Chromaprint fingerprint), and be real CD quality: 16-bit/44.1 kHz or better and not made from an MP3/AAC/Opus (a lossy file's sound stops at 16–20 kHz); if Navidrome doesn't keep the ID, the old file is put back. Replaced files wait 14 days in `.explo-trash`.
 - Kept videos ("[Unknown Album]") are never upgraded. A song can be marked "Never".
 
 **Other fixes**
