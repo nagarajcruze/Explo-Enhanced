@@ -138,45 +138,34 @@ func (c *Slskd) GetConf() (MonitorConfig, error) {
 var errNoRes = errors.New("no results found for query")
 
 func (c *Slskd) QueryTrack(track *models.Track) error {
-
-	wildcardSearch := false
 	trackDetails := fmt.Sprintf("%s - %s", track.CleanTitle, track.Artist)
+	ID, err := c.search(trackDetails)
+	if errors.Is(err, errNoRes) {
+		trackDetails = fmt.Sprintf("%s - %s", track.CleanTitle, wildcardArtist(track.Artist))
+		slog.Debug("no result found with artist full name, trying with wildcard", "query", trackDetails)
+		ID, err = c.search(trackDetails)
+	}
+	if err != nil {
+		return err
+	}
+	track.ID = ID
+	return nil
+}
 
-	retry:
-		ID, err := c.searchTrack(trackDetails)
-		if err != nil {
-			return err
+// search runs one Soulseek search and returns its ID; a search that failed is deleted.
+func (c *Slskd) search(text string) (string, error) {
+	ID, err := c.searchTrack(text)
+	if err != nil {
+		return "", err
+	}
+	slog.Info("initiating search", "track", text)
+	if _, err := c.searchStatus(ID, text, 0); err != nil { // never false without an error
+		if err := c.deleteSearch(ID); err != nil {
+			slog.Warn("failed to delete search", "context", err.Error())
 		}
-		slog.Info("initiating search", "track", trackDetails)
-
-		cleanup := func() {
-    		if err := c.deleteSearch(ID); err != nil {
-        		slog.Warn("failed to delete search", "context", err.Error())
-    		}
-		}
-
-		completed, err := c.searchStatus(ID, trackDetails, 0)
-		if errors.Is(err, errNoRes) && !wildcardSearch {
-			cleanup()
-			wildcardSearch = true
-			trackDetails = fmt.Sprintf("%s - %s", track.CleanTitle, wildcardArtist(track.Artist))
-			slog.Debug("no result found with artist full name, trying with wildcard", "query", trackDetails)
-			goto retry
-		}
-
-		if err != nil {
-			cleanup()
-   	 		return fmt.Errorf("%w: %s", err, trackDetails)
-		}
-
-		if !completed {
-			cleanup()
-			return fmt.Errorf("search not completed for %s, skipping track", trackDetails)
-		}
-
-
-		track.ID = ID
-		return nil
+		return "", fmt.Errorf("%w: %s", err, text)
+	}
+	return ID, nil
 }
 
 func (c *Slskd) GetTrack(track *models.Track) error {

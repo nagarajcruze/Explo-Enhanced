@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -243,23 +244,72 @@ func (nd *fakeNavidrome) byID(id string) *ndSong {
 	return nd.songs[id]
 }
 
+// peerLog is what the fake Soulseek was asked: its searches and downloads, in order.
+type peerLog struct {
+	mu        sync.Mutex
+	searches  []string
+	downloads []string
+}
+
+func (l *peerLog) Searches() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.searches)
+}
+
+func (l *peerLog) Downloads() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.downloads)
+}
+
+var nonWord = regexp.MustCompile(`[^\pL\pN]+`)
+
+// soulseekFinds is Soulseek's rule: every search word is a whole word of the path, and
+// "*eva" is any word containing "eva".
+func soulseekFinds(query, path string) bool {
+	words := nonWord.Split(strings.ToLower(path), -1)
+	for _, q := range strings.Fields(strings.ToLower(query)) {
+		wild := strings.HasPrefix(q, "*")
+		if q = nonWord.ReplaceAllString(q, ""); q == "" {
+			continue // "-"
+		}
+		if !slices.ContainsFunc(words, func(w string) bool { return w == q || wild && strings.Contains(w, q) }) {
+			return false
+		}
+	}
+	return true
+}
+
 // fakeSoulseek is slskd with one peer sharing the given files (Soulseek name -> local file).
+// A search finds the files with every search word in their name, as Soulseek does.
 // A queued download arrives at once in slskdDir/<remote folder>/<name>.
-func fakeSoulseek(t *testing.T, slskdDir string, share map[string]string) *downloader.Slskd {
-	var mu sync.Mutex
+func fakeSoulseek(t *testing.T, slskdDir string, share map[string]string) (*downloader.Slskd, *peerLog) {
 	var done []map[string]any
+	log := &peerLog{}
+	found := func(id string) []string { // the shared names a search finds, in name order
+		n, _ := strconv.Atoi(strings.TrimPrefix(id, "search-"))
+		if n < 1 || n > len(log.searches) {
+			return nil
+		}
+		return slices.DeleteFunc(slices.Sorted(maps.Keys(share)), func(name string) bool { return !soulseekFinds(log.searches[n-1], name) })
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
+		log.mu.Lock()
+		defer log.mu.Unlock()
 		p := r.URL.Path
+		id, rest, _ := strings.Cut(strings.TrimPrefix(p, "/api/v0/searches/"), "/")
 		switch {
 		case r.Method == http.MethodPost && p == "/api/v0/searches":
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "search-1"})
-		case r.Method == http.MethodGet && p == "/api/v0/searches/search-1":
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "search-1", "isComplete": true, "fileCount": len(share)})
-		case r.Method == http.MethodGet && p == "/api/v0/searches/search-1/responses":
+			var req downloader.SearchPayload
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			log.searches = append(log.searches, req.SearchText)
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": fmt.Sprintf("search-%d", len(log.searches))})
+		case r.Method == http.MethodGet && strings.HasPrefix(p, "/api/v0/searches/") && rest == "":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "isComplete": true, "fileCount": len(found(id))})
+		case r.Method == http.MethodGet && strings.HasPrefix(p, "/api/v0/searches/") && rest == "responses":
 			var files []map[string]any
-			for _, name := range slices.Sorted(maps.Keys(share)) { // offered in name order
+			for _, name := range found(id) {
 				local := share[name]
 				pr, _ := util.Probe(local)
 				st, _ := os.Stat(local)
@@ -273,6 +323,7 @@ func fakeSoulseek(t *testing.T, slskdDir string, share map[string]string) *downl
 			}
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			name := req[0].Filename
+			log.downloads = append(log.downloads, name)
 			parts := strings.Split(strings.ReplaceAll(name, `\`, "/"), "/")
 			dst := filepath.Join(slskdDir, parts[len(parts)-2], parts[len(parts)-1])
 			if err := copyFile(share[name], dst); err != nil {
@@ -295,7 +346,7 @@ func fakeSoulseek(t *testing.T, slskdDir string, share map[string]string) *downl
 		Filters:       config.Filters{Extensions: []string{"flac", "mp3"}, MinBitDepth: 8, FilterList: []string{"live", "remix", "instrumental"}},
 		MonitorConfig: config.SlskdMon{StallDuration: 1, MaxDuration: 1}}, "")
 	c.AddHeader()
-	return c
+	return c, log
 }
 
 func copyFile(src, dst string) error {

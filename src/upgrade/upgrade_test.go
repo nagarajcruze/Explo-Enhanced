@@ -30,6 +30,7 @@ type world struct {
 	music   string // Navidrome's music folder = Explo's DOWNLOAD_DIR
 	slskd   string
 	dataDir string
+	peer    *peerLog // what Soulseek was asked
 }
 
 // newWorld: Explo's downloads in a Navidrome library, a Soulseek peer sharing share, and
@@ -55,8 +56,9 @@ func newWorld(t *testing.T, share map[string]string, mbFixture string) *world {
 	w.up = &Upgrader{
 		Cfg: Config{Root: w.music, Dir: filepath.Join(w.music, "Upgraded"), DataDir: w.dataDir,
 			MinPlays: 3, Starred: true, MaxPerRun: 5, TrashDays: 14, Fpcalc: fpcalc},
-		Slskd: fakeSoulseek(t, w.slskd, share), MB: mb, ScanTimeout: 10 * time.Second,
+		MB: mb, ScanTimeout: 10 * time.Second,
 	}
+	w.up.Slskd, w.peer = fakeSoulseek(t, w.slskd, share)
 	return w
 }
 
@@ -129,6 +131,10 @@ func TestUpgradeRefusesAnotherRecording(t *testing.T) {
 	}
 	if f := st.Failures[hukumOpus]; !strings.Contains(f.Reason, "another recording") {
 		t.Fatalf("failure reason: %q", f.Reason)
+	}
+	// Every search finds it again (artist, album, title alone); it is downloaded once.
+	if d := w.peer.Downloads(); len(d) != 1 {
+		t.Fatalf("a refused file must not be downloaded again: %q", d)
 	}
 	if s := w.nd.byID(before.id); s.missing || s.path != hukumOpus {
 		t.Fatal("library song must be untouched")

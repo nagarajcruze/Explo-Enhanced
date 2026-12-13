@@ -69,7 +69,7 @@ func (u *Upgrader) prepare(s Song) (*plan, error) {
 	}
 	// Soulseek needs every search word in the file's path: search the main artist only.
 	title := old.Tags["title"]
-	track := models.Track{Title: title, CleanTitle: util.CleanSearchTitle(title), Artist: artists[0], MainArtist: artists[0], Album: old.Tags["album"]}
+	track := models.Track{Title: title, CleanTitle: util.CleanSearchTitle(title), Artist: artists[0], MainArtist: artists[0], Artists: artists, Album: old.Tags["album"]}
 	var flac util.Probed
 	accept := func(path string) error { // a rejected file is deleted, and the next one is tried
 		if flac, err = u.verify(old, p.oldPath, path); err != nil {
