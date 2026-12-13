@@ -250,24 +250,38 @@ func TestFind(t *testing.T) {
 		name, path, artist string
 		seconds            int
 		songs              []map[string]any
-		want, status       string
+		want, status, note string
 	}{
-		{"the artist settles it", "Mix A/Rowdy Baby.opus", "Yuvan Shankar Raja", 283, lib, "c", ""},
-		{"then the real path", "Mix B/Rowdy Baby.opus", "Dhanush, Dhee", 283, lib, "b", ""},
-		{"no way to tell", "Mix C/Rowdy Baby.opus", "Dhanush, Dhee", 283, lib, "", StatusAmbiguous},
-		{"2 s apart is the same file", "Mix A/Rowdy Baby.opus", "Dhanush, Dhee", 285, lib[:1], "a", ""},
-		{"3 s apart is not", "Mix A/Rowdy Baby.opus", "Dhanush, Dhee", 286, lib[:1], "", StatusNotInLibrary},
-		{"another format", "Mix A/Rowdy Baby.mp3", "Dhanush, Dhee", 283, lib[:1], "", StatusNotInLibrary},
+		{"the artist settles it", "Mix A/Rowdy Baby.opus", "Yuvan Shankar Raja", 283, lib, "c", "", ""},
+		{"then the real path", "Mix B/Rowdy Baby.opus", "Dhanush, Dhee", 283, lib, "b", "", ""},
+		{"no way to tell", "Mix C/Rowdy Baby.opus", "Dhanush, Dhee", 283, lib, "", StatusAmbiguous, "2 library songs fit"},
+		{"2 s apart is the same file", "Mix A/Rowdy Baby.opus", "Dhanush, Dhee", 285, lib[:1], "a", "", ""},
+		{"3 s apart is not", "Mix A/Rowdy Baby.opus", "Dhanush, Dhee", 286, lib[:1], "", StatusNotInLibrary,
+			`Navidrome's "Rowdy Baby" differs: length 283 s (file: 286 s)`},
+		{"another format", "Mix A/Rowdy Baby.mp3", "Dhanush, Dhee", 283, lib[:1], "", StatusNotInLibrary, "format opus (file: mp3)"},
+		{"another album", "Mix A/Rowdy Baby.opus", "Dhanush, Dhee", 283,
+			[]map[string]any{{"id": "d", "title": "Rowdy Baby", "album": "Maari", "duration": 283, "suffix": "opus"}},
+			"", StatusNotInLibrary, `album "Maari" (file: "Maari 2")`},
+		{"the closest one is described", "Mix A/Rowdy Baby.opus", "Dhanush, Dhee", 283,
+			[]map[string]any{
+				{"id": "e", "title": "Rowdy Baby", "album": "Maari", "duration": 200, "suffix": "mp3"},
+				{"id": "f", "title": "Rowdy Baby", "album": "Maari 2", "duration": 250, "suffix": "opus"},
+			}, "", StatusNotInLibrary, `differs: length 250 s (file: 283 s)`},
+		{"no song with the title", "Mix A/Rowdy Baby.opus", "Dhanush, Dhee", 283,
+			[]map[string]any{{"id": "g", "title": "Rowdy Baby (Remix)", "album": "Maari 2", "duration": 283, "suffix": "opus"}},
+			"", StatusNotInLibrary, `Navidrome has no song titled "Rowdy Baby" (not scanned yet?)`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			u := &Upgrader{Lib: stubLibrary(t, tc.songs)}
-			got, status, _ := u.find(Song{Path: tc.path, Title: "Rowdy Baby", Artist: tc.artist, Album: "Maari 2", Seconds: tc.seconds})
+			got, status, note := u.find(Song{Path: tc.path, Title: "Rowdy Baby", Artist: tc.artist, Album: "Maari 2", Seconds: tc.seconds})
 			switch {
 			case tc.want == "" && (got != nil || status != tc.status):
 				t.Fatalf("got %v %s, want none (%s)", got, status, tc.status)
 			case tc.want != "" && (got == nil || got.ID != tc.want):
 				t.Fatalf("got %v %s, want %s", got, status, tc.want)
+			case !strings.Contains(note, tc.note):
+				t.Fatalf("note %q, want %q", note, tc.note)
 			}
 		})
 	}

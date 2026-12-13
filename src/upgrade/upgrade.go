@@ -73,6 +73,12 @@ func (u *Upgrader) Upgrade(path string) (*State, error) {
 	if err != nil {
 		return nil, err
 	}
+	if n := u.fillCovers(st.History); n > 0 {
+		slog.Info("upgrade: added covers to earlier upgrades", "count", n)
+		if err := u.Lib.ScanAndWait(u.ScanTimeout); err != nil {
+			slog.Warn("upgrade: scan after adding covers failed", "err", err.Error())
+		}
+	}
 	todo := eligible(st.Songs, u.Cfg.MaxPerRun)
 	if path != "" {
 		s, err := pick(st.Songs, filepath.Clean(path))
@@ -217,7 +223,7 @@ func (u *Upgrader) find(s Song) (*client.LibrarySong, string, string) {
 	}
 	switch len(fit) {
 	case 0:
-		return nil, StatusNotInLibrary, ""
+		return nil, StatusNotInLibrary, missed(results, s, album)
 	case 1:
 		return &fit[0], "", ""
 	}
@@ -228,6 +234,34 @@ func (u *Upgrader) find(s Song) (*client.LibrarySong, string, string) {
 func sameFile(r client.LibrarySong, s Song, album string) bool {
 	return util.NormalizeTitle(r.Title) == util.NormalizeTitle(s.Title) && util.Abs(r.Duration-s.Seconds) <= 2 &&
 		strings.EqualFold(r.Suffix, filepath.Ext(s.Path)[1:]) && util.NormalizeTitle(r.Album) == util.NormalizeTitle(album)
+}
+
+// missed says why no library song is this file: what differs in the closest song with its title.
+// It only explains; a near miss is never a match.
+func missed(results []client.LibrarySong, s Song, album string) string {
+	best, bestDiff := "", 0
+	for _, r := range results {
+		if util.NormalizeTitle(r.Title) != util.NormalizeTitle(s.Title) {
+			continue
+		}
+		var diff []string
+		if util.NormalizeTitle(r.Album) != util.NormalizeTitle(album) {
+			diff = append(diff, fmt.Sprintf("album %q (file: %q)", r.Album, album))
+		}
+		if util.Abs(r.Duration-s.Seconds) > 2 {
+			diff = append(diff, fmt.Sprintf("length %d s (file: %d s)", r.Duration, s.Seconds))
+		}
+		if ext := filepath.Ext(s.Path)[1:]; !strings.EqualFold(r.Suffix, ext) {
+			diff = append(diff, fmt.Sprintf("format %s (file: %s)", r.Suffix, ext))
+		}
+		if best == "" || len(diff) < bestDiff {
+			best, bestDiff = fmt.Sprintf("Navidrome's %q differs: %s", r.Title, strings.Join(diff, ", ")), len(diff)
+		}
+	}
+	if best == "" {
+		return fmt.Sprintf("Navidrome has no song titled %q (not scanned yet?)", s.Title)
+	}
+	return best
 }
 
 // narrow keeps the songs that pass keep; when none pass, it returns orElse.
