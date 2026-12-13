@@ -83,6 +83,7 @@ A kept video's song name is a guess from its title, so a library song counts as 
 - **Proof the FLAC is the song:** FLAC codec, length ±3 s, Chromaprint bit error rate ≤ 0.15 (same recording in two encodings: under 0.05, 0.055 seen on a real upgrade; another song: 0.3 or more). The Soulseek file must be named with the title and the artist or album and have no version word the song lacks (`FILTER_LIST`).
 - **Real CD quality** (`quality.go`): at least 16-bit/44.1 kHz, and no lossy "cliff": a FLAC made from MP3, AAC or Opus goes silent above the encoder's cut (MP3 128k ~16.5 kHz, AAC ~17.5, Opus and MP3 320k ~20). `cliff()` takes the sharpest drop between 12 and 21 kHz; ≥ 20 dB is refused. Measured on archive.org lossless recordings and their transcodes: real ≤ 16 dB, fakes 24–61 dB. VBR MP3 V0 and Vorbis q9 copies keep their top and pass (undetectable this way). Above 21 kHz is not judged: CDs made from 48 kHz masters stop at 21.5–22 kHz. A refused file is deleted and the next Soulseek result is tried.
 - **Quality check** (`--quality-check=<folder>`, `CheckQuality`): the same rule (`judge`) over every FLAC under a folder, hidden folders skipped, on all CPUs; results by path in `quality.json` (`WEB_DATA_PATH`), reused while size and time are unchanged, saved every 100 files. Read only. The Upgrades tab shows counts and the files that aren't real CD quality.
+- **Covers** (`coverFor`): YouTube downloads keep their cover in the folder's `cover.jpg` (Opus can't hold a picture), which a move leaves behind. A FLAC without a picture gets, in order: the old file's own picture, `cover.jpg`/`folder.jpg` next to the old file, Cover Art Archive's `front-500` for `musicbrainz_albumid`. Added at the retag step (scan 2). `fillCovers` does the same for earlier upgrades on every `--upgrade` run.
 - **Files:** `upgrades.json` (written only by explo runs) and `upgrade-never.json` (written only by the web UI) in `WEB_DATA_PATH`; `upgrade.lock` stops two runs at once.
 - **Tests** use a fake Navidrome that scans a real folder with Navidrome's moved-file rules, a fake slskd peer, and an `fpcalc` stand-in built on ffmpeg's chromaprint muxer (`fakes_test.go`). The Docker image has the real `fpcalc` (`apk add chromaprint`).
 
@@ -93,7 +94,7 @@ go test ./src/...                                                        # Go: c
 python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs ytmusicapi; makes no network calls
 ```
 
-- Results on 2026-12-11: **Go 64 tests passing, Python 137 checks passing.**
+- Results on 2026-12-13: **Go 68 tests passing, Python 137 checks passing.**
 - The Python test counts its checks instead of stopping at the first failure. It prints `N passed, M failed (lines …)`.
 - Use `-B`, or delete `__pycache__/` afterwards: it must not be committed.
 
