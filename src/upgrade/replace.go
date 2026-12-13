@@ -43,14 +43,15 @@ func (u *Upgrader) upgrade(s Song) (Upgrade, error) {
 
 // plan is one replacement, worked out before any file moves.
 type plan struct {
-	song    Song
-	oldPath string            // the Explo download
-	trash   string            // where it goes
-	flac    string            // the FLAC slskd fetched
-	oldTags map[string]string // the download's tags: the FLAC gets these first
-	final   map[string]string // and these after the first scan
-	rel     string            // the FLAC's place, under the upgrade folder
-	dest    string
+	song     Song
+	oldPath  string            // the Explo download
+	trash    string            // where it goes
+	flac     string            // the FLAC slskd fetched
+	oldTags  map[string]string // the download's tags: the FLAC gets these first
+	final    map[string]string // and these after the first scan
+	rel      string            // the FLAC's place, under the upgrade folder
+	hasCover bool              // the FLAC came with a picture
+	dest     string
 }
 
 // prepare fetches the FLAC, proves it is the song, and works out its tags and place.
@@ -80,6 +81,7 @@ func (u *Upgrader) prepare(s Song) (*plan, error) {
 		return p, fmt.Errorf("no lossless copy: %w", err)
 	}
 	p.final = finalTags(p.oldTags, flac.Tags, artists[0], u.lookup(old, artists))
+	p.hasCover = flac.Cover
 	return p, p.place(u.Cfg.Dir)
 }
 
@@ -112,7 +114,7 @@ func (p *plan) place(dir string) error {
 // move is scan 1. The FLAC is written hidden, then both files move back to back, so a Navidrome
 // watching the folders sees the old file go and the new one come in one scan.
 func (u *Upgrader) move(p *plan) error {
-	tmp, err := encodeFLAC(p.flac, p.dest, p.oldTags)
+	tmp, err := encodeFLAC(p.flac, p.dest, p.oldTags, "")
 	if err != nil {
 		return err
 	}
@@ -136,16 +138,23 @@ func (u *Upgrader) move(p *plan) error {
 func (u *Upgrader) retagMoved(p *plan) (Upgrade, error) {
 	up := Upgrade{From: p.song.Path, To: p.rel, Trash: p.trash, At: time.Now(), Plays: p.song.Plays,
 		Title: p.oldTags["title"], Artist: p.oldTags["artist"], Album: p.final["album"]}
-	if maps.Equal(p.final, p.oldTags) {
+	cover, done := u.coverFor(p.hasCover, p.trash, filepath.Dir(p.oldPath), p.final["musicbrainz_albumid"])
+	defer done()
+	if maps.Equal(p.final, p.oldTags) && cover == "" {
 		return up, nil
 	}
-	if err := retag(p.dest, p.final); err != nil {
+	err := retag(p.dest, p.final, cover)
+	if err != nil && cover != "" { // a picture ffmpeg can't take must not cost the tags
+		slog.Warn("upgrade: could not add the cover", "cover", cover, "err", err.Error())
+		err = retag(p.dest, p.final, "")
+	}
+	if err != nil {
 		up.Note = "kept the old tags: " + err.Error()
 		return up, nil
 	}
 	if err := u.checkID(p.song, "flac"); err != nil {
 		slog.Warn("upgrade: Navidrome lost the song after retagging, restoring the old tags", "path", p.rel, "err", err.Error())
-		if err := retag(p.dest, p.oldTags); err == nil && u.checkID(p.song, "flac") == nil {
+		if err := retag(p.dest, p.oldTags, ""); err == nil && u.checkID(p.song, "flac") == nil {
 			up.Note = "kept the old tags: Navidrome lost the song's ID with the new ones"
 			return up, nil
 		}
@@ -309,9 +318,10 @@ func number(tag string) int {
 	return n
 }
 
-// encodeFLAC copies the audio (and cover) of src, with exactly these tags, to a hidden file next to
-// dst (libraries skip hidden files) and returns its path.
-func encodeFLAC(src, dst string, tags map[string]string) (string, error) {
+// encodeFLAC copies the audio (and picture) of src, with exactly these tags, to a hidden file next to
+// dst (libraries skip hidden files) and returns its path. A cover (an image, or an audio file with
+// a picture) replaces src's picture.
+func encodeFLAC(src, dst string, tags map[string]string, cover string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
 		return "", err
 	}
@@ -321,16 +331,22 @@ func encodeFLAC(src, dst string, tags map[string]string) (string, error) {
 		meta = append(meta, k+"="+v)
 	}
 	opts := ffmpeg.KwArgs{"map": "0", "map_metadata": "-1", "c": "copy", "metadata": meta, "loglevel": "error"}
-	if err := util.WriteMetadata([]*ffmpeg.Stream{ffmpeg.Input(src)}, "", tmp, opts); err != nil {
+	inputs := []*ffmpeg.Stream{ffmpeg.Input(src)}
+	if cover != "" { // ffmpeg-go maps the selected streams itself: src's audio, the cover's picture
+		inputs = []*ffmpeg.Stream{ffmpeg.Input(src).Audio(), ffmpeg.Input(cover).Video()}
+		delete(opts, "map")
+		opts["disposition:v:0"] = "attached_pic"
+	}
+	if err := util.WriteMetadata(inputs, "", tmp, opts); err != nil {
 		_ = os.Remove(tmp)
 		return "", err
 	}
 	return tmp, nil
 }
 
-// retag rewrites a FLAC's tags in place.
-func retag(path string, tags map[string]string) error {
-	tmp, err := encodeFLAC(path, path, tags)
+// retag rewrites a FLAC's tags (and, given a cover, its picture) in place.
+func retag(path string, tags map[string]string, cover string) error {
+	tmp, err := encodeFLAC(path, path, tags, cover)
 	if err != nil {
 		return err
 	}
@@ -378,4 +394,66 @@ func removeEmptyDirs(dir, root string) {
 	for dir != root && strings.HasPrefix(dir, root) && os.Remove(dir) == nil {
 		dir = filepath.Dir(dir)
 	}
+}
+
+// coverArtArchive serves front covers by MusicBrainz release ID.
+var coverArtArchive = "https://coverartarchive.org"
+
+// coverFor finds a picture for a FLAC without one, in the order: the old file's own picture, the
+// cover next to the old file (YouTube downloads keep theirs in cover.jpg: Opus can't hold one), and
+// Cover Art Archive's front cover of the MusicBrainz release. "" when it has one or none is found;
+// done removes a downloaded cover.
+func (u *Upgrader) coverFor(hasCover bool, oldFile, oldDir, releaseID string) (cover string, done func()) {
+	done = func() {}
+	if hasCover {
+		return "", done
+	}
+	if p, err := util.Probe(oldFile); err == nil && p.Cover {
+		return oldFile, done
+	}
+	for _, name := range []string{"cover.jpg", "folder.jpg", "cover.png"} {
+		if path := filepath.Join(oldDir, name); isFile(path) {
+			return path, done
+		}
+	}
+	if releaseID == "" {
+		return "", done
+	}
+	dir, err := os.MkdirTemp("", "explo-cover-")
+	if err != nil {
+		return "", done
+	}
+	done = func() { _ = os.RemoveAll(dir) }
+	if _, path := util.DownloadCover(coverArtArchive+"/release/"+releaseID+"/front-500", dir); isFile(path) {
+		return path, done
+	}
+	return "", done
+}
+
+// fillCovers gives earlier upgrades that have no picture one, the way coverFor finds it (upgrades
+// before the cover fix lost the cover.jpg of their old folder). Returns how many were changed.
+func (u *Upgrader) fillCovers(history []Upgrade) int {
+	n := 0
+	for _, h := range history {
+		path := filepath.Join(u.Cfg.Dir, h.To)
+		p, err := util.Probe(path)
+		if err != nil || p.Cover {
+			continue
+		}
+		cover, done := u.coverFor(false, h.Trash, filepath.Dir(filepath.Join(u.Cfg.Root, h.From)), p.Tags["musicbrainz_albumid"])
+		if cover != "" {
+			if err := retag(path, copyTags(p.Tags), cover); err != nil {
+				slog.Warn("upgrade: could not add the cover", "path", h.To, "err", err.Error())
+			} else {
+				n++
+			}
+		}
+		done()
+	}
+	return n
+}
+
+func isFile(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && !st.IsDir()
 }

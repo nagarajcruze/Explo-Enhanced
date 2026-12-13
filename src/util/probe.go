@@ -16,6 +16,7 @@ type Probed struct {
 	BitRate    int               // kbps
 	SampleRate int               // Hz
 	BitDepth   int               // bits per sample of lossless audio; 0 when not reported
+	Cover      bool              // has an embedded picture
 	Tags       map[string]string // lowercased keys
 }
 
@@ -31,11 +32,14 @@ func Probe(path string) (Probed, error) {
 			Tags     map[string]string `json:"tags"`
 		} `json:"format"`
 		Streams []struct {
-			CodecType  string            `json:"codec_type"`
-			CodecName  string            `json:"codec_name"`
-			SampleRate string            `json:"sample_rate"`
-			Bits       string            `json:"bits_per_raw_sample"`
-			Tags       map[string]string `json:"tags"`
+			CodecType   string            `json:"codec_type"`
+			CodecName   string            `json:"codec_name"`
+			SampleRate  string            `json:"sample_rate"`
+			Bits        string            `json:"bits_per_raw_sample"`
+			Tags        map[string]string `json:"tags"`
+			Disposition struct {
+				AttachedPic int `json:"attached_pic"`
+			} `json:"disposition"`
 		} `json:"streams"`
 	}
 	if err := json.Unmarshal([]byte(out), &raw); err != nil {
@@ -46,6 +50,7 @@ func Probe(path string) (Probed, error) {
 	p := Probed{Seconds: int(secs + 0.5), BitRate: bps / 1000, Tags: map[string]string{}}
 	tagSets := []map[string]string{raw.Format.Tags}
 	for _, s := range raw.Streams {
+		p.Cover = p.Cover || s.Disposition.AttachedPic == 1
 		if s.CodecType == "audio" && p.Codec == "" { // Ogg/Opus keeps its tags on the stream
 			p.Codec = s.CodecName
 			p.SampleRate, _ = strconv.Atoi(s.SampleRate)
