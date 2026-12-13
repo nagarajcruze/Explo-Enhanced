@@ -11,6 +11,8 @@
 }
 
 @layer base {
+  /* keep room for the scrollbar so pages don't shift when it appears */
+  html { scrollbar-gutter: stable; }
   body {
     background-color: var(--color-bg);
     color: white;

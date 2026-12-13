@@ -382,17 +382,20 @@ export default function UpgradesSection() {
         {failedCount > 0 && <Tile label="Failed" value={failedCount} danger active={view === 'failed'} onClick={tile('failed')} />}
       </div>
 
-      {view === 'overview' && <Overview songs={songs} history={history} showUpgraded={() => setView('upgraded')} {...actions} />}
-      {view === 'songs' && <Songs songs={songs} {...actions} />}
-      {view === 'upgraded' && (
-        <div>
-          <SectionLabel>Upgraded</SectionLabel>
-          {history.length === 0 ? <p className="text-[12px] text-muted">Nothing upgraded yet.</p>
-            : <Paged items={history}>{rows => <History items={rows} />}</Paged>}
-        </div>
-      )}
-      {view === 'failed' && <Failed songs={songs} failures={data.state.failures || {}} {...actions} />}
-      {view === 'quality' && <Quality quality={quality} {...actions} />}
+      {/* keyed by view so each tile switch replays the fade, like the playlist page */}
+      <div key={view} className="animate-fade-up flex flex-col gap-8">
+        {view === 'overview' && <Overview songs={songs} history={history} showUpgraded={() => setView('upgraded')} {...actions} />}
+        {view === 'songs' && <Songs songs={songs} {...actions} />}
+        {view === 'upgraded' && (
+          <div>
+            <SectionLabel>Upgraded</SectionLabel>
+            {history.length === 0 ? <p className="text-[12px] text-muted">Nothing upgraded yet.</p>
+              : <Paged items={history}>{rows => <History items={rows} />}</Paged>}
+          </div>
+        )}
+        {view === 'failed' && <Failed songs={songs} failures={data.state.failures || {}} {...actions} />}
+        {view === 'quality' && <Quality quality={quality} {...actions} />}
+      </div>
     </div>
   )
 }
