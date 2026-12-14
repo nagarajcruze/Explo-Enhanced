@@ -54,6 +54,8 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
 
 **Web UI**
 - YouTube Music added as an import source, with a weekly refresh by default.
+- Schedules apply at once, no container restart: the web UI runs every playlist and upgrade schedule itself and follows `.env` as it changes. Scheduled runs go one at a time, so ten playlists due at 04:00 don't hit YouTube together.
+- An imported playlist has two schedules in **Edit Schedule**: **Download** (get the missing songs, daily by default) and **Refresh** (fetch the playlist again, weekly by default). A download due with its playlist's refresh waits for it (up to 30 min).
 - Imported playlist cards scroll sideways in one row instead of growing the page.
 
 ---
