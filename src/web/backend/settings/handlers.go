@@ -2,7 +2,6 @@ package settings
 
 import (
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -151,14 +150,12 @@ func (s *Settings) HandleSaveSchedule(w http.ResponseWriter, r *http.Request) {
 		updates[envPrefix+"_SCHEDULE"] = ""
 		updates[envPrefix+"_FLAGS"] = mergeFlags(defaultFlags)
 	} else {
-		dom := "*"
-		dow := "*"
-		if body.Day == 100 {
-			dom = "1"
-		} else if body.Day >= 0 {
-			dow = fmt.Sprintf("%d", body.Day)
+		cron, err := defs.Cron(body.Day, body.Hour, body.Minute)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
-		updates[envPrefix+"_SCHEDULE"] = fmt.Sprintf("%d %d %s * %s", body.Minute, body.Hour, dom, dow)
+		updates[envPrefix+"_SCHEDULE"] = cron
 		updates[envPrefix+"_FLAGS"] = mergeFlags(defaultFlags)
 	}
 

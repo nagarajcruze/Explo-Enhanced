@@ -23,7 +23,8 @@ type CustomPlaylist struct {
 	LBMBID          string    `json:"lb_mbid,omitempty"`          // ListenBrainz MBID (backward compat)
 	ArtworkURL      string    `json:"artwork_url,omitempty"`      // playlist cover image (Apple Music)
 	ArtworkUploaded bool      `json:"artwork_uploaded,omitempty"` // true after artwork has been pushed to the music app
-	RefreshDays     int       `json:"refresh_days"`
+	RefreshDays     int       `json:"refresh_days"`               // before refresh_schedule; turned into one on load
+	RefreshSchedule string    `json:"refresh_schedule"`           // cron for fetching the track list again; "" = never
 	ColorIndex      int       `json:"color_index"`
 	LastFetched     time.Time `json:"last_fetched"`
 }
@@ -86,6 +87,11 @@ func extractLBMBID(raw string) (string, error) {
 	return m, nil
 }
 
+// CustomPlaylistsPath is the custom playlists' metadata file in the data folder.
+func CustomPlaylistsPath(cfgDir string) string {
+	return customPlaylistsPath(cfgDir)
+}
+
 func customPlaylistsPath(cfgDir string) string {
 	return filepath.Join(cfgDir, "custom-playlists.json")
 }
@@ -100,7 +106,26 @@ func loadCustomPlaylists(cfgDir string) []CustomPlaylist {
 		slog.Warn("custom-playlists: failed to parse metadata", "err", err)
 		return nil
 	}
+	for i, p := range out {
+		if p.RefreshSchedule == "" && p.RefreshDays > 0 { // saved by the next save
+			out[i].RefreshSchedule, out[i].RefreshDays = refreshCron(p.RefreshDays, p.LastFetched), 0
+		}
+	}
 	return out
+}
+
+// refreshCron is the refresh schedule for the import's "every N days": at 03:00, an hour before
+// the default 04:00 download; weekly on the given day's weekday (cron can't say "every 2 weeks").
+func refreshCron(days int, day time.Time) string {
+	switch {
+	case days <= 0:
+		return ""
+	case days == 1:
+		return "0 3 * * *"
+	case days >= 28:
+		return "0 3 1 * *"
+	}
+	return fmt.Sprintf("0 3 * * %d", day.Weekday())
 }
 
 func saveCustomPlaylists(cfgDir string, playlists []CustomPlaylist) error {

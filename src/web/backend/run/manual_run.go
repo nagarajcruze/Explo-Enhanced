@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"strings"
 	"context"
 	"sync"
 
@@ -37,6 +36,7 @@ type runEvent struct {
 type ManualRun struct {
 	cfg app.Config
 	state manualRunState
+	scheduled sync.Mutex // scheduled runs go one at a time
 }
 
 var errRunAlreadyStarted = errors.New("run already in progress")
@@ -55,14 +55,7 @@ func newManualRunState() manualRunState {
 func (mr *ManualRun) startRun(args []string) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, mr.cfg.ExploPath, args...)
-	// Strip WEB_UI from env so the child process runs normally, not as web server.
-	env := make([]string, 0, len(os.Environ()))
-	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "WEB_UI=") {
-			env = append(env, e)
-		}
-	}
-	cmd.Env = env
+	cmd.Env = childEnv()
 
 	pr, pw, err := os.Pipe()
 	if err != nil {

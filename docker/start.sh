@@ -43,15 +43,14 @@ echo "[setup] Web UI available at http://localhost:${WEB_ADDR##*:}"
 
 echo "[setup] Initializing cron jobs..."
 
-# Load *_SCHEDULE and *_FLAGS from .env if not already set in the environment.
-# This allows the web UI to configure schedules by writing to the .env file.
+# Load *_FLAGS (START_FLAGS for EXECUTE_ON_START) from .env if not already set in the environment.
 _cfg="${WEB_ENV_PATH:-/opt/explo/.env}"
 if [ -f "$_cfg" ]; then
   while IFS= read -r _line; do
     case "$_line" in \#*|'') continue ;; esac
     _key="${_line%%=*}"
     case "$_key" in
-      *_SCHEDULE|*_FLAGS)
+      *_FLAGS)
         if [ -z "$(printenv "$_key" 2>/dev/null)" ]; then
           export "$_key=${_line#*=}"
         fi
@@ -60,35 +59,8 @@ if [ -f "$_cfg" ]; then
   done < "$_cfg"
 fi
 
-
-# $CRON_SHCEDULE was deprecated in v0.11.0, keeping this block for backwards compatibility
-if [ -n "$CRON_SCHEDULE" ]; then
-    echo "$CRON_SCHEDULE cd /opt/explo && $RUNNER ./explo --config \"$_cfg\" >> /proc/1/fd/1 2>&1" >> /etc/crontabs/root
-    chmod 600 /etc/crontabs/root
-    echo "[setup] Registered single CRON_SCHEDULE job: $CRON_SCHEDULE"
-    crond -f -l 2
-fi
-
-# Loop over all *_SCHEDULE environment variables
-for var in $(env | grep "_SCHEDULE=" | cut -d= -f1); do
-  job="${var%_SCHEDULE}"                     # Job name (e.g WEEKLY_EXPLORATION)
-  schedule="$(printenv "$var")"              # Cron schedule
-  flags_var="${job}_FLAGS"
-  flags="$(printenv "$flags_var")"           # e.g. --playlist weekly-exploration
-
-  if [ -z "$schedule" ]; then
-    echo "[setup] Skipping $job: schedule is empty"
-    continue
-  fi
-
-  # Default: just run explo if flags are empty
-  cmd="cd /opt/explo && $RUNNER ./explo --config \"$_cfg\" $flags >> /proc/1/fd/1 2>&1"
-
-  echo "$schedule $cmd" >> /etc/crontabs/root
-  echo "[setup] Registered job: $job"
-  echo "        Schedule: $schedule"
-  echo "        Command : ./explo --config $_cfg $flags"
-done
+# The playlist and upgrade schedules (*_SCHEDULE / *_FLAGS) are run by the web UI, which follows
+# .env as it changes: no restart needed. Cron keeps only the yt-dlp update above.
 
 chmod 600 /etc/crontabs/root
 

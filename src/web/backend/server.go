@@ -14,6 +14,7 @@ import (
 	"explo/src/config"
 	"explo/src/web"
 	"explo/src/web/backend/app"
+	"explo/src/web/backend/defs"
 	"explo/src/web/backend/run"
 	"explo/src/web/backend/playlist"
 	"explo/src/web/backend/jobs"
@@ -152,11 +153,41 @@ func (s *Server) startJobs() {
 		slog.Warn("failed to register cover cleanup job", "err", err.Error())
 	}
 
-	if err := s.customPlaylist.RegisterCustomPlaylistRefresh(s.cronJobs); err != nil {
-		slog.Warn("failed to register custom playlist refresh job", "err", err.Error())
-	}
-
+	s.cronJobs.Watch(5*time.Second, []string{s.cfg.WebEnvPath, playlist.CustomPlaylistsPath(s.cfg.WebDataDir)}, s.scheduledJobs)
 	s.cronJobs.Start()
+}
+
+// runDelay: a scheduled download starts this long after its minute, so a refresh due at the
+// same minute has already marked its playlist busy.
+const runDelay = 30 * time.Second
+
+// scheduledJobs: an explo run for every *_SCHEDULE in .env (or the container env), and the
+// custom playlists' refreshes. A playlist's download waits for its refresh, at most 30 min.
+func (s *Server) scheduledJobs() []jobs.Job {
+	data, _ := os.ReadFile(s.cfg.WebEnvPath)
+	env := s.settings.ParseEnvText(string(data))
+	var out []jobs.Job
+	for name, r := range jobs.Runs(env, os.Environ()) {
+		out = append(out, jobs.Job{Name: name, Cron: r.Schedule, Task: func() {
+			time.Sleep(runDelay)
+			if id := playlistID(r.Flags); id != "" && !s.customPlaylist.WaitRefresh(id, 30*time.Minute) {
+				slog.Warn("schedule: refresh still running after 30 min, downloading with the current list", "job", name)
+			}
+			s.manualRun.RunScheduled(name, r.Flags)
+		}})
+	}
+	return append(out, s.customPlaylist.RefreshJobs(env)...)
+}
+
+// playlistID is the custom playlist a run's flags name ("--playlist custom-…"), or "".
+func playlistID(flags string) string {
+	f := strings.Fields(strings.ReplaceAll(flags, "=", " "))
+	for i := 0; i+1 < len(f); i++ {
+		if (f[i] == "--playlist" || f[i] == "-p") && defs.CustomIDRe.MatchString(f[i+1]) {
+			return f[i+1]
+		}
+	}
+	return ""
 }
 
 // spaFS returns the filesystem to serve the frontend from.

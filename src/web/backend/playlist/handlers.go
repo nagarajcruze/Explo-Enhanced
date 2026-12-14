@@ -151,7 +151,7 @@ func (p *Playlist) HandleImportCustomPlaylist(w http.ResponseWriter, r *http.Req
 		SourceURL:   body.URL,
 		LBMBID:      lbMBID,     // empty for apple_music
 		ArtworkURL:  artworkURL, // empty for listenbrainz
-		RefreshDays: body.RefreshDays,
+		RefreshSchedule: refreshCron(body.RefreshDays, time.Now()),
 		ColorIndex:  len(existing),
 		LastFetched: time.Now().UTC(),
 	}
@@ -162,10 +162,9 @@ func (p *Playlist) HandleImportCustomPlaylist(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Mark the playlist as active by writing FLAGS. For non-Never cadence, also write
-	// a daily poll SCHEDULE — RefreshDays in the JSON gates the actual refresh interval
-	// inside the cron task body. "Never" imports get FLAGS only so the card is usable
-	// for manual runs while the schedule editor pre-selects "Never".
+	// Mark the playlist as active by writing FLAGS. For non-Never cadence, also write a daily
+	// download SCHEDULE; the refresh has its own schedule (RefreshSchedule). "Never" imports get
+	// FLAGS only so the card is usable for manual runs while the schedule editor pre-selects "Never".
 	prefix := util.CustomEnvPrefix(name)
 	envUpdates := map[string]string{
 		prefix + "_FLAGS": "--playlist " + id,
@@ -204,13 +203,14 @@ func (p *Playlist) HandleImportCustomPlaylist(w http.ResponseWriter, r *http.Req
 }
 
 // handleRefreshCustomPlaylist re-fetches a custom playlist and updates the cache.
-// Equivalent to manually triggering the nightly refresh cron job for a single playlist.
+// Equivalent to manually triggering the scheduled refresh for a single playlist; its download waits meanwhile.
 func (p *Playlist) HandleRefreshCustomPlaylist(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !defs.CustomIDRe.MatchString(id) {
 		http.Error(w, "invalid playlist id", http.StatusBadRequest)
 		return
 	}
+	defer p.refreshing.Hold(id)()
 
 	playlists := loadCustomPlaylists(p.cfg.WebDataDir)
 	idx := -1

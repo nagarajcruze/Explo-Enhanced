@@ -8,6 +8,7 @@ import (
 	"explo/src/util"
 	"explo/src/web/backend/app"
 	"explo/src/web/backend/defs"
+	"explo/src/web/backend/jobs"
 	"explo/src/web/backend/settings"
 	"fmt"
 	"image"
@@ -19,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 const lbAPIBase = "https://api.listenbrainz.org/1"
@@ -44,6 +46,8 @@ type PlaylistTrack struct {
 type Playlist struct {
 	settings *settings.Settings
 	cfg app.Config
+	refreshing jobs.Busy  // playlists whose track list is being fetched again: their download waits
+	refreshes  sync.Mutex // scheduled refreshes go one at a time
 }
 
 // validPlaylistTypes is derived from playlistDefs — no manual sync needed.
