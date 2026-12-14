@@ -51,6 +51,7 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
 **Other fixes**
 - Imported playlist caches keep the main artist, MusicBrainz ID, video ID and duration after a run (they were being dropped).
 - The run log shows the playlist's name and download folder next to its `custom-…` ID.
+- A song YouTube refuses is one log line with the song, its video and the reason: `download failed: Love Birds - Hiphop Tamizha, … (video MIHwln-gH5A): … HTTP Error 403: Forbidden` (it was an ERROR with only the video ID, then a WARN with only the name).
 
 **Web UI**
 - YouTube Music added as an import source, with a weekly refresh by default.
