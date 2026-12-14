@@ -84,6 +84,16 @@ export async function saveSchedule(id, name, enabled, day, hour, minute) {
   if (!res.ok) throw new Error(await res.text())
 }
 
+// day: -2 never, -1 every day, 0–6 weekday, 100 monthly (the 1st)
+export async function saveRefreshSchedule(id, day, hour, minute) {
+  const res = await apiFetch(`/api/ui/custom-playlists/${encodeURIComponent(id)}/refresh-schedule`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day, hour, minute }),
+  })
+  if (!res.ok) throw new Error(await res.text())
+}
+
 export async function wizardStep1(user, userToken, playlists, discovery_mode) {
   const res = await apiFetch('/api/ui/wizard/step1', {
     method: 'POST',

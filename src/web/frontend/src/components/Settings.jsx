@@ -13,7 +13,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   fetchConfig, fetchConfigRaw, saveConfig, resetConfig,
-  saveSchedule, startRun, stopRun, fetchRunStatus, fetchLogs,
+  saveSchedule, saveRefreshSchedule, startRun, stopRun, fetchRunStatus, fetchLogs,
   fetchCustomPlaylists, deleteCustomPlaylist, savePathTemplate, saveEnrichMetadata,
   saveReplacePlaylist, saveCleanDownloads, saveSuffixRemoval,
   fetchPathTemplatePresets, addPathTemplatePreset, deletePathTemplatePreset,
@@ -250,6 +250,7 @@ function HomeSection() {
           : cp.flags
             ? { name: cp.name, enabled: true, editing: false, day: -2, hour: 4, minute: 0 }
             : { name: cp.name, enabled: false, day: -1, hour: 4, minute: 0, editing: false }
+        s[cp.id].refresh = cp.refresh_schedule ? cronToFields(cp.refresh_schedule) : { day: -2, hour: 3, minute: 0 }
       }
       setSchedules(s)
     })
@@ -311,7 +312,10 @@ function HomeSection() {
         ...prev, [id]: { ...prev[id], editing: !prev[id].editing }
       })),
       onSave: () => {
-        saveSchedule(id, s.name, s.enabled, s.day, s.hour, s.minute)
+        Promise.all([
+          saveSchedule(id, s.name, s.enabled, s.day, s.hour, s.minute),
+          s.refresh && saveRefreshSchedule(id, s.refresh.day, s.refresh.hour, s.refresh.minute),
+        ])
           .then(() => flashStatus(id, 'Saved.'))
           .catch(() => flashStatus(id, 'Error saving.'))
         setSchedules(prev => ({ ...prev, [id]: { ...prev[id], editing: false } }))
@@ -335,6 +339,19 @@ function HomeSection() {
         setSchedules(prev => ({
           ...prev, [id]: { ...prev[id], hour: parseInt(h) || 0, minute: parseInt(m) || 0 }
         }))
+      },
+      // Imported playlists also have a refresh schedule (fetch the track list again).
+      refresh: s.refresh && {
+        ...s.refresh,
+        onDayChange: day => setSchedules(prev => ({
+          ...prev, [id]: { ...prev[id], refresh: { ...prev[id].refresh, day } }
+        })),
+        onTimeChange: val => {
+          const [h = '00', m = '00'] = val.split(':')
+          setSchedules(prev => ({
+            ...prev, [id]: { ...prev[id], refresh: { ...prev[id].refresh, hour: parseInt(h) || 0, minute: parseInt(m) || 0 } }
+          }))
+        },
       },
     }
   }
@@ -395,7 +412,6 @@ function HomeSection() {
             }}
           />
         </TracklistSlide>
-        <p className="text-[12px] text-muted mt-3">Schedule changes take effect after restarting the container.</p>
       </div>
 
       {/* Custom Playlists */}

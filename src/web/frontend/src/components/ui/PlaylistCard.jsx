@@ -306,10 +306,41 @@ const SCHEDULE_DAYS = [
 
 // ── ScheduleEditor ────────────────────────────────────────────────────────────
 
-function ScheduleEditor({ schedule: s, onSave, onCancelEdit, onDayChange, onTimeChange }) {
-  const timeStr = `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`
+const selectStyle = {
+  background: '#1f1f1f', border: '1px solid #333', color: 'white',
+  borderRadius: 6, padding: '5px 10px', fontSize: 13, cursor: 'pointer', outline: 'none',
+}
+
+// One schedule: "<label> <day> at <time>".
+function ScheduleRow({ label, day, hour, minute, onDayChange, onTimeChange }) {
+  const timeStr = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <span style={{ fontSize: 12, color: '#7a7a7a', minWidth: label === 'Runs' ? undefined : 62 }}>{label}</span>
+      <select value={day} onChange={e => onDayChange(parseInt(e.target.value))} style={selectStyle} aria-label={`${label} day`}>
+        {SCHEDULE_DAYS.map(d => (
+          <option key={d.value} value={d.value}>{d.label}</option>
+        ))}
+      </select>
+      {day !== -2 && (
+        <>
+          <span style={{ fontSize: 12, color: '#7a7a7a' }}>at</span>
+          <input
+            type="time"
+            value={timeStr}
+            onChange={e => onTimeChange(e.target.value)}
+            aria-label={`${label} time`}
+            style={{ ...selectStyle, padding: '5px 8px', cursor: undefined }}
+          />
+        </>
+      )}
+    </div>
+  )
+}
+
+// refresh (imported playlists only): a second schedule for fetching the track list again.
+function ScheduleEditor({ schedule: s, refresh, onSave, onCancelEdit, onDayChange, onTimeChange }) {
   const open = s.editing && s.enabled
-  const isNever = s.day === -2
   return (
     <div style={{
       display: 'grid',
@@ -324,35 +355,18 @@ function ScheduleEditor({ schedule: s, onSave, onCancelEdit, onDayChange, onTime
           borderRadius: 10, padding: '11px 13px',
           display: 'flex', flexDirection: 'column', gap: 9,
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, color: '#7a7a7a' }}>Runs</span>
-            <select
-              value={s.day}
-              onChange={e => onDayChange(parseInt(e.target.value))}
-              style={{
-                background: '#1f1f1f', border: '1px solid #333', color: 'white',
-                borderRadius: 6, padding: '5px 10px', fontSize: 13, cursor: 'pointer', outline: 'none',
-              }}
-            >
-              {SCHEDULE_DAYS.map(d => (
-                <option key={d.value} value={d.value}>{d.label}</option>
-              ))}
-            </select>
-            {!isNever && (
-              <>
-                <span style={{ fontSize: 12, color: '#7a7a7a' }}>at</span>
-                <input
-                  type="time"
-                  value={timeStr}
-                  onChange={e => onTimeChange(e.target.value)}
-                  style={{
-                    background: '#1f1f1f', border: '1px solid #333', color: 'white',
-                    borderRadius: 6, padding: '5px 8px', fontSize: 13, outline: 'none',
-                  }}
-                />
-              </>
-            )}
-          </div>
+          <ScheduleRow label={refresh ? 'Download' : 'Runs'} day={s.day} hour={s.hour} minute={s.minute}
+            onDayChange={onDayChange} onTimeChange={onTimeChange} />
+          {refresh && (
+            <>
+              <ScheduleRow label="Refresh" day={refresh.day} hour={refresh.hour} minute={refresh.minute}
+                onDayChange={refresh.onDayChange} onTimeChange={refresh.onTimeChange} />
+              <span style={{ fontSize: 11, color: '#7a7a7a', lineHeight: 1.4 }}>
+                Download gets the missing songs; Refresh fetches the playlist again from its source.
+                If both are due together, the download waits for the refresh to finish.
+              </span>
+            </>
+          )}
           <div style={{ display: 'flex', gap: 7 }}>
             <Button style={{ padding: '4px 12px', fontSize: 12 }} onClick={onSave}>Save</Button>
             <Button style={{ padding: '4px 10px', fontSize: 12 }} onClick={onCancelEdit}>✕</Button>
@@ -379,6 +393,7 @@ export function PlaylistCard({
   onCancelEdit,
   onDayChange,
   onTimeChange,
+  refresh,
   gradient: gradientOverride,
   tracklistOpen,
   onTracklistToggle,
@@ -787,6 +802,7 @@ export function PlaylistCard({
       {!fixedSchedule && (
         <ScheduleEditor
           schedule={s}
+          refresh={refresh}
           onSave={onSave}
           onCancelEdit={onCancelEdit}
           onDayChange={onDayChange}

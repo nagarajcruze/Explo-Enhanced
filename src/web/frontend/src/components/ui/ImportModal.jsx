@@ -10,7 +10,6 @@ const REFRESH_OPTIONS = [
   { value: 0,  label: 'Never' },
   { value: 1,  label: 'Every day' },
   { value: 7,  label: 'Every week' },
-  { value: 14, label: 'Every 2 weeks' },
   { value: 30, label: 'Every month' },
 ]
 
