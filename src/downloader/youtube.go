@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"errors"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -157,13 +158,13 @@ func (c *Youtube) GetTrack(track *models.Track) error {
 	ctx := context.Background() // ctx for yt-dlp
 
 	track.File = fmt.Sprintf("%s.%s", getFilename(track.Title, track.Artist), c.Cfg.FileExtension)
-	track.Present = fetchAndSaveVideo(ctx, *c, track)
-
-	if track.Present {
-		slog.Info("download finished", "service", "youtube", "track", track.File)
-		return nil
+	err := fetchAndSaveVideo(ctx, *c, track)
+	track.Present = err == nil
+	if err != nil { // the download loop logs this once: song, video and reason in one line
+		return fmt.Errorf("download failed: %s - %s (video %s): %w", track.Title, track.Artist, track.ID, err)
 	}
-	return fmt.Errorf("failed to download track: %s - %s", track.Title, track.Artist)
+	slog.Info("download finished", "service", "youtube", "track", track.File)
+	return nil
 }
 
 func (c *Youtube) MonitorDownloads(track []*models.Track) error { // No need to monitor yt-dlp downloads, there is no queue for them
@@ -226,7 +227,7 @@ func hasAudio(formats []goutubedl.Format, codec string) bool {
 	return false
 }
 
-func saveVideo(c Youtube, track *models.Track, stream *goutubedl.DownloadResult, copyAudio bool) bool {
+func saveVideo(c Youtube, track *models.Track, stream *goutubedl.DownloadResult, copyAudio bool) error {
 
 	defer func() {
 		if err := stream.Close(); err != nil {
@@ -237,8 +238,7 @@ func saveVideo(c Youtube, track *models.Track, stream *goutubedl.DownloadResult,
 	input := filepath.Join(c.DownloadDir, track.File+".tmp")
 	file, err := os.Create(input)
 	if err != nil {
-		slog.Error("failed to create song file", "err", err)
-		return false
+		return fmt.Errorf("could not create the song file: %w", err)
 	}
 
 	defer func() {
@@ -257,8 +257,7 @@ func saveVideo(c Youtube, track *models.Track, stream *goutubedl.DownloadResult,
 }()
 
 	if _, err = io.Copy(file, stream); err != nil {
-		slog.Error("failed to copy stream to file", "err", err)
-		return false
+		return fmt.Errorf("could not save the audio stream: %w", err)
 	}
 
 	metadata := util.BuildffmpegMetadata(*track)
@@ -268,8 +267,7 @@ func saveVideo(c Youtube, track *models.Track, stream *goutubedl.DownloadResult,
 	if c.Cfg.PathTemplate != "" {
 		relativePath, err := buildTrackPath(c.Cfg.PathTemplate, track) 
 		if err != nil {
-			slog.Error("invalid path template", "err", err)
-			return false
+			return fmt.Errorf("invalid path template: %w", err)
 		}
 			outputPath = filepath.Join(
 				c.DownloadDir,
@@ -278,8 +276,7 @@ func saveVideo(c Youtube, track *models.Track, stream *goutubedl.DownloadResult,
 	}
 
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
-			slog.Error("failed to create output directory", "err", err)
-			return false
+		return fmt.Errorf("could not create the output folder: %w", err)
 	}
 
 	var opts ffmpeg.KwArgs
@@ -317,11 +314,9 @@ func saveVideo(c Youtube, track *models.Track, stream *goutubedl.DownloadResult,
 	}
 
 	if err := util.WriteMetadata(streams, c.Cfg.FfmpegPath, outputPath, opts); err != nil {
-		slog.Error("failed saving file", "err", err)
-		return false
+		return fmt.Errorf("ffmpeg could not save the file: %w", err)
 	}
-
-	return true
+	return nil
 }
 
 // wantsCover: a song with no album stays "[Unknown Album]" without art, so it's easy to spot,
@@ -369,19 +364,15 @@ func (c *Youtube) gatherVideo(cfg cfg.Youtube, videos Videos, track models.Track
 	return ""
 }
 
-func fetchAndSaveVideo(ctx context.Context, cfg Youtube, track *models.Track) bool {
+func fetchAndSaveVideo(ctx context.Context, cfg Youtube, track *models.Track) error {
 	stream, copyAudio, err := getVideo(ctx, cfg, track.ID)
 	if err != nil {
-		slog.Error("failed getting stream for video", "trackID", track.ID, "err", err)
-		return false
+		return err
 	}
-
-	if stream != nil {
-		return saveVideo(cfg, track, stream, copyAudio)
+	if stream == nil {
+		return errors.New("yt-dlp returned no audio stream")
 	}
-
-	slog.Error("stream was empty for video", "trackID", track.ID)
-	return false
+	return saveVideo(cfg, track, stream, copyAudio)
 }
 
 func (c *Youtube) GetDownloadStatus(tracks []*models.Track) (map[string]FileStatus, error) {
