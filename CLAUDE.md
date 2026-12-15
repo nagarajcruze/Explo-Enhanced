@@ -90,11 +90,11 @@ A kept video's song name is a guess from its title, so a library song counts as 
 ## Tests
 
 ```bash
-go test ./src/...                                                        # Go: client, downloader, main, musicbrainz, upgrade, util, web (needs ffmpeg)
+go test ./src/...                                                        # Go: client, downloader, logging, main, musicbrainz, upgrade, util, web (needs ffmpeg)
 python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs ytmusicapi; makes no network calls
 ```
 
-- Results on 2026-12-15: **Go 86 tests passing, Python 137 checks passing.**
+- Results on 2026-12-15: **Go 88 tests passing, Python 137 checks passing.**
 - The Python test counts its checks instead of stopping at the first failure. It prints `N passed, M failed (lines …)`.
 - Use `-B`, or delete `__pycache__/` afterwards: it must not be committed.
 
