@@ -52,6 +52,8 @@ See the [roadmap](ROADMAP.md) for what's in progress and planned.
 - Imported playlist caches keep the main artist, MusicBrainz ID, video ID and duration after a run (they were being dropped).
 - The run log shows the playlist's name and download folder next to its `custom-…` ID.
 - A song YouTube refuses is one log line with the song, its video and the reason: `download failed: Love Birds - Hiphop Tamizha, … (video MIHwln-gH5A): … HTTP Error 403: Forbidden` (it was an ERROR with only the video ID, then a WARN with only the name).
+- Far fewer 403s from YouTube: the image has Node, which yt-dlp needs to get links YouTube doesn't refuse (10 of 130 test downloads refused without it, 0 of 120 with it). A song that is still refused is looked up again, at most 3 tries.
+- Merged from upstream (December 2026): a Navidrome playlist is updated in place, so it keeps its ID, and passwords and tokens stay out of the logs.
 
 **Web UI**
 - YouTube Music added as an import source, with a weekly refresh by default.

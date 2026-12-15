@@ -94,7 +94,7 @@ go test ./src/...                                                        # Go: c
 python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs ytmusicapi; makes no network calls
 ```
 
-- Results on 2026-12-14: **Go 82 tests passing, Python 137 checks passing.**
+- Results on 2026-12-15: **Go 85 tests passing, Python 137 checks passing.**
 - The Python test counts its checks instead of stopping at the first failure. It prints `N passed, M failed (lines …)`.
 - Use `-B`, or delete `__pycache__/` afterwards: it must not be committed.
 
@@ -122,6 +122,7 @@ python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs
 ## Facts that cost time to learn
 
 - **YouTube throttles bursts.** A search may come back as an empty reply (`Expecting value: line 1 column 1`). `search()` retries 4 times. Without retries, one import left 108 songs as videos with no album.
+- **yt-dlp needs a JavaScript runtime.** Without one it falls back to the `VISIONOS` client, whose links YouTube refuses in spells (403: 10 of 130 downloads, 2026-12-15; 0 of 120 with Node, Deno or QuickJS, which get `TVHTML5` links). The image has Node (Alpine has no Deno for arm/v7), and `/etc/yt-dlp.conf` turns it on and lets yt-dlp fetch its solver scripts from GitHub. Outside Docker, install Deno or set the same config. A lookup takes about 4 s instead of 2.
 - **Without a login, YouTube Music** shows no video-to-song link ("counterpart") and no video description. yt-dlp's song and album fields were empty for Indian videos.
 - **Navidrome's `search3` needs every query word to match**, which is why shorter names are retried. A word spelled differently can't be found; that's why the code searches the first 4 letters.
 - **An empty album is "contained" in every album name.** This used to give free points in `rankResult`; it's fixed now, and it's easy to bring back by accident.
