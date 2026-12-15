@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- an E made of equalizer bars, in the UI's background and accent colours -->
+  <rect width="32" height="32" rx="7" fill="#121212"/>
+  <path fill="#1ed760" d="M8 7h16v4.5H8zM8 13.75h11v4.5H8zM8 20.5h16V25H8zM8 7h4.5v18H8z"/>
+</svg>
