@@ -57,25 +57,43 @@ func TestRunUpgradeStats(t *testing.T) {
 	}
 }
 
-// One notification per run, with the songs upgraded in it; none when nothing was.
-func TestNotifyUpgraded(t *testing.T) {
-	var buf bytes.Buffer
-	prev := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
-	defer slog.SetDefault(prev)
+// One notification per run: the songs it upgraded, and the ones it couldn't with the reason.
+func TestNotifyResult(t *testing.T) {
 	since := time.Now()
-	earlier := upgrade.Upgrade{Title: "Hukum", Album: "Jailer", At: since.Add(-time.Hour)}
+	before, during := since.Add(-time.Hour), since.Add(time.Minute)
+	hukum := upgrade.Upgrade{Title: "Hukum", Album: "Jailer", At: before}
+	vaathi := upgrade.Upgrade{Title: "Vaathi Coming", Album: "Master", At: during}
+	kaavaalaa := upgrade.Upgrade{Title: "Kaavaalaa", Album: "Jailer", At: during}
+	songs := []upgrade.Song{{Path: "a.opus", Title: "Naa Ready", Album: "Leo"}, {Path: "b.opus", Title: "Matta", Album: "GOAT"}, {Path: "c.opus", Title: "Monica", Album: "Coolie"}}
+	failed := map[string]upgrade.Failure{"a.opus": {At: during, Reason: "no lossless copy"}, "b.opus": {At: during, Reason: "not real CD quality"},
+		"c.opus": {At: before, Reason: "an earlier run"}}
 
-	notifyUpgraded(nil, since) // the run failed before it read anything
-	notifyUpgraded(&upgrade.State{History: []upgrade.Upgrade{earlier}}, since)
-	if buf.Len() != 0 {
-		t.Fatalf("nothing upgraded in this run: no notification, got %s", buf.String())
-	}
-	notifyUpgraded(&upgrade.State{History: []upgrade.Upgrade{earlier,
-		{Title: "Vaathi Coming", Album: "Master", At: since.Add(time.Minute)},
-		{Title: "Kaavaalaa", Album: "Jailer", At: since.Add(2 * time.Minute)}}}, since)
-	if out := buf.String(); !strings.Contains(out, `msg="Upgraded: Vaathi Coming (Master), Kaavaalaa (Jailer)"`) ||
-		!strings.Contains(out, "notify=true") || strings.Count(out, "\n") != 1 {
-		t.Fatalf("got %s", out)
+	for name, c := range map[string]struct {
+		st   *upgrade.State
+		want string // "" = no notification
+	}{
+		"the run failed before it read anything": {nil, ""},
+		"nothing in this run": {&upgrade.State{History: []upgrade.Upgrade{hukum}, Songs: songs, Failures: map[string]upgrade.Failure{"c.opus": failed["c.opus"]}}, ""},
+		"all upgraded":        {&upgrade.State{History: []upgrade.Upgrade{hukum, vaathi, kaavaalaa}}, "Upgraded: Vaathi Coming (Master), Kaavaalaa (Jailer)"},
+		"some failed": {&upgrade.State{History: []upgrade.Upgrade{hukum, vaathi}, Songs: songs, Failures: failed},
+			"Upgraded: Vaathi Coming (Master). Not upgraded: Naa Ready (Leo): no lossless copy; Matta (GOAT): not real CD quality"},
+		"all failed": {&upgrade.State{History: []upgrade.Upgrade{hukum}, Songs: songs, Failures: failed},
+			"Not upgraded: Naa Ready (Leo): no lossless copy; Matta (GOAT): not real CD quality"},
+	} {
+		var buf bytes.Buffer
+		prev := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+		notifyResult(c.st, since)
+		slog.SetDefault(prev)
+		out := buf.String()
+		if c.want == "" {
+			if out != "" {
+				t.Errorf("%s: no notification wanted, got %s", name, out)
+			}
+			continue
+		}
+		if !strings.Contains(out, `msg="`+c.want+`"`) || !strings.Contains(out, "notify=true") || strings.Count(out, "\n") != 1 {
+			t.Errorf("%s:\n got %swant %s", name, out, c.want)
+		}
 	}
 }

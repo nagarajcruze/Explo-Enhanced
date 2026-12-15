@@ -97,8 +97,8 @@ func (u *Upgrader) Upgrade(path string) (*State, error) {
 			return st, err
 		}
 	}
-	if path != "" {
-		return st, last // you asked for this song: say why it failed
+	if path != "" && last != nil { // you asked for this song: say why it failed
+		return st, fmt.Errorf("%s (%s): %w", todo[0].Title, todo[0].Album, last)
 	}
 	return st, nil
 }

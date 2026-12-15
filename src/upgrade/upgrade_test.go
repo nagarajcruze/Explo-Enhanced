@@ -139,6 +139,10 @@ func TestUpgradeRefusesAnotherRecording(t *testing.T) {
 	if s := w.nd.byID(before.id); s.missing || s.path != hukumOpus {
 		t.Fatal("library song must be untouched")
 	}
+	// Asked for by name, its error (sent as a notification) says which song and why.
+	if _, err := w.up.Upgrade(hukumOpus); err == nil || !strings.HasPrefix(err.Error(), "Hukum") || !strings.Contains(err.Error(), "another recording") {
+		t.Fatalf("one song: %v", err)
+	}
 	// Failed songs wait a week before another try.
 	st, _ = w.up.Stats()
 	if st.Songs[0].Status != StatusFailed {

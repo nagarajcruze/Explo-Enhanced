@@ -32,23 +32,37 @@ func runUpgrade(cfg *config.Config, root string) error {
 		st, err = up.Upgrade(cfg.Flags.UpgradeFile)
 	}
 	logSummary(st)
-	notifyUpgraded(st, started)
+	if err == nil { // main sends an error itself
+		notifyResult(st, started)
+	}
 	return err
 }
 
-// notifyUpgraded tells the notification services (Discord, …) which songs this run upgraded.
-func notifyUpgraded(st *upgrade.State, since time.Time) {
+// notifyResult tells the notification services (Discord, …) which songs this run upgraded, and
+// which it couldn't and why, in one message.
+func notifyResult(st *upgrade.State, since time.Time) {
 	if st == nil {
 		return
 	}
-	var songs []string
+	var done, failed, parts []string
 	for _, h := range st.History {
 		if h.At.After(since) {
-			songs = append(songs, fmt.Sprintf("%s (%s)", h.Title, h.Album))
+			done = append(done, fmt.Sprintf("%s (%s)", h.Title, h.Album))
 		}
 	}
-	if len(songs) > 0 {
-		slog.Info("Upgraded: "+strings.Join(songs, ", "), "notify", true)
+	for _, s := range st.Songs {
+		if f, ok := st.Failures[s.Path]; ok && f.At.After(since) {
+			failed = append(failed, fmt.Sprintf("%s (%s): %s", s.Title, s.Album, f.Reason))
+		}
+	}
+	if len(done) > 0 {
+		parts = append(parts, "Upgraded: "+strings.Join(done, ", "))
+	}
+	if len(failed) > 0 {
+		parts = append(parts, "Not upgraded: "+strings.Join(failed, "; "))
+	}
+	if len(parts) > 0 {
+		slog.Info(strings.Join(parts, ". "), "notify", true)
 	}
 }
 
