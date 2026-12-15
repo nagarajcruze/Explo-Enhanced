@@ -365,8 +365,8 @@ func (c *Youtube) gatherVideo(cfg cfg.Youtube, videos Videos, track models.Track
 	return ""
 }
 
-// YouTube refuses good videos with a 403 in bad spells (6 of 30 in one, 2026-12-15). The refused
-// link stays refused, but a new lookup nearly always works (17 of 18).
+// YouTube refuses good videos with a 403 now and then, mostly when yt-dlp has no JavaScript runtime
+// (see the Dockerfile). The refused link stays refused, but a new lookup usually works.
 const videoTries = 3
 
 var refusedWait = 2 * time.Second

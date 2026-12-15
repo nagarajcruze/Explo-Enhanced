@@ -24,17 +24,22 @@ RUN GOOS=linux GOARCH=$TARGETARCH go build -ldflags "-X explo/src/config.Version
 
 FROM python:3.12-alpine
 
-# Install runtime deps: libc compat, ffmpeg, chromaprint (fpcalc, for lossless upgrades), yt-dlp, tzdata, shadow for user management, su-exec for user switching
+# Install runtime deps: libc compat, ffmpeg, chromaprint (fpcalc, for lossless upgrades), nodejs (for yt-dlp: without
+# a JavaScript runtime YouTube refuses about 1 download in 13 with a 403), tzdata, shadow for user management, su-exec for user switching
 RUN apk add --no-cache \
     libc6-compat \
     ffmpeg \
     chromaprint \
+    nodejs \
     tzdata \
     shadow \
     su-exec
 
 # Install ytmusicapi in the container
 RUN pip install --no-cache-dir ytmusicapi yt-dlp
+
+# yt-dlp uses Node (its default, Deno, is not in Alpine for arm/v7) and fetches the solver scripts matching its version
+RUN printf '%s\n' '--js-runtimes node' '--remote-components ejs:github' > /etc/yt-dlp.conf
 
 # Create user to set PUID/PGID values
 RUN useradd -ms /bin/sh explo
