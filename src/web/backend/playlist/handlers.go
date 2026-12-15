@@ -210,53 +210,27 @@ func (p *Playlist) HandleRefreshCustomPlaylist(w http.ResponseWriter, r *http.Re
 		http.Error(w, "invalid playlist id", http.StatusBadRequest)
 		return
 	}
-	defer p.refreshing.Hold(id)()
-
-	playlists := loadCustomPlaylists(p.cfg.WebDataDir)
-	idx := -1
-	for i, p := range playlists {
-		if p.ID == id {
-			idx = i
-			break
-		}
-	}
-	if idx == -1 {
+	if GetCustomPlaylist(p.cfg.WebDataDir, id) == nil {
 		http.Error(w, "playlist not found", http.StatusNotFound)
 		return
 	}
+	if !p.WaitRefresh(id, 0) {
+		http.Error(w, "already refreshing", http.StatusConflict)
+		return
+	}
 
-	var envValues map[string]string
+	envValues := map[string]string{}
 	if data, err := os.ReadFile(p.cfg.WebEnvPath); err == nil {
 		envValues = p.settings.ParseEnvText(string(data))
-	} else {
-		envValues = map[string]string{}
 	}
-
-	plist := playlists[idx]
-	slog.Info("custom-playlists: manual refresh", "id", id, "source", plist.Source)
-
-	result, err := fetchCustomPlaylistTracks(plist, envValues)
+	count, err := p.refresh(id, envValues)
 	if err != nil {
-		slog.Error("custom-playlists: refresh fetch failed", "id", id, "err", err)
-		http.Error(w, "failed to fetch playlist: "+err.Error(), http.StatusBadGateway)
+		slog.Warn("custom-playlists: refresh failed", "id", id, "err", err)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	tracks := result.Tracks
-
-	if !writePreliminaryCache(p.cfg.WebDataDir, id, tracks) {
-		http.Error(w, "failed to write playlist cache", http.StatusInternalServerError)
-		return
-	}
-	go downloadAndCacheCovers(p.cfg.WebDataDir, id, tracks)
-
-	playlists[idx].LastFetched = time.Now().UTC()
-	if err := saveCustomPlaylists(p.cfg.WebDataDir, playlists); err != nil {
-		slog.Warn("custom-playlists: failed to update last_fetched after refresh", "err", err)
-	}
-
-	slog.Info("custom-playlists: refresh complete", "id", id, "tracks", len(tracks))
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]any{"track_count": len(tracks)}); err != nil {
+	if err := json.NewEncoder(w).Encode(map[string]any{"track_count": count}); err != nil {
 		slog.Error("custom-playlists: failed to write refresh response", "err", err)
 	}
 }
