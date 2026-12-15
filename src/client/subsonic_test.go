@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"explo/src/config"
@@ -82,5 +84,28 @@ func TestSearchSongsFanEdit(t *testing.T) {
 	}
 	if official.Present {
 		t.Error("the official song is not the fan edit: it must be downloaded")
+	}
+}
+
+// A playlist Navidrome already has is updated in place, so its ID (and links and app pins to it)
+// survives a run; only a new name makes a new playlist.
+func TestCreatePlaylistUpdatesTheOldOne(t *testing.T) {
+	var created url.Values
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "createPlaylist") {
+			created = r.URL.Query()
+		}
+		_, _ = w.Write([]byte(`{"subsonic-response":{"status":"ok","playlists":{"playlist":[{"id":"old","name":"New Music Tamil"}]},"playlist":{"id":"x"}}}`))
+	}))
+	t.Cleanup(srv.Close)
+	songs := []*models.Track{{ID: "s1", Present: true}, {ID: "s2", Present: true}}
+	for name, wantID := range map[string]string{"New Music Tamil": "old", "Top Weekly": ""} {
+		c := NewSubsonic(config.ClientConfig{URL: srv.URL, PlaylistName: name}, util.NewHttp(util.HttpClientConfig{Timeout: 5}))
+		if err := c.CreatePlaylist(songs); err != nil {
+			t.Fatal(err)
+		}
+		if created.Get("playlistId") != wantID || len(created["songId"]) != 2 {
+			t.Errorf("%s: playlistId %q (want %q), songs %v", name, created.Get("playlistId"), wantID, created["songId"])
+		}
 	}
 }
