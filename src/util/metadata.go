@@ -204,7 +204,7 @@ func BuildffmpegMetadata(track models.Track) []string {
 
 func WriteMetadata(streams []*ffmpeg.Stream, ffmpegPath, filePath string, opts ffmpeg.KwArgs) error {
 
-	cmd := ffmpeg.Output(streams, filePath, opts).OverWriteOutput().ErrorToStdOut()
+	cmd := ffmpeg.Output(streams, filePath, opts).OverWriteOutput().ErrorToStdOut().Silent(true)
 
 	if ffmpegPath != "" {
 		cmd.SetFfmpegPath(ffmpegPath)
