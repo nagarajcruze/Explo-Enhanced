@@ -114,13 +114,35 @@ function nextUpdateLabel(playlistType) {
   return `Next update ${nextMonday.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`
 }
 
-export function TracklistDropdown({ playlist, lbUser, onRun, refreshTick = 0 }) {
+function HeaderButton({ busy, onClick, title, children }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={busy}
+      title={title}
+      style={{
+        background: 'none', border: 'none', padding: 0, whiteSpace: 'nowrap',
+        fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase',
+        color: busy ? '#565656' : '#b3b3b3',
+        cursor: busy ? 'default' : 'pointer',
+      }}
+      onMouseEnter={e => { if (!busy) e.currentTarget.style.color = 'white' }}
+      onMouseLeave={e => { if (!busy) e.currentTarget.style.color = '#b3b3b3' }}
+    >
+      {children}
+    </button>
+  )
+}
+
+// onRefresh (imported playlists only): fetches the playlist again from its source.
+export function TracklistDropdown({ playlist, lbUser, onRun, onRefresh, refreshTick = 0 }) {
   const [tracks, setTracks] = useState([])
   const [generatedAt, setGeneratedAt] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [fetching, setFetching] = useState(false)
   const [running, setRunning] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [runStatus, setRunStatus] = useState('')
 
   const loadTracks = (withRetry = false) => {
@@ -177,6 +199,19 @@ export function TracklistDropdown({ playlist, lbUser, onRun, refreshTick = 0 }) 
     }
   }
 
+  const handleRefresh = async () => {
+    setRefreshing(true)
+    setRunStatus('')
+    try {
+      setRunStatus(await onRefresh())
+      setTimeout(() => setRunStatus(''), 5000)
+    } catch (e) {
+      setRunStatus(e.message || 'Error')
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
   const genDate = generatedAt ? new Date(generatedAt) : null
 
   return (
@@ -194,20 +229,14 @@ export function TracklistDropdown({ playlist, lbUser, onRun, refreshTick = 0 }) 
         {onRun && (
           <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
             {runStatus && <span style={{ fontSize: 10, color: '#565656' }}>{runStatus}</span>}
-            <button
-              onClick={handleRun}
-              disabled={running}
-              style={{
-                background: 'none', border: 'none', padding: 0,
-                fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase',
-                color: running ? '#3a3a3a' : '#565656',
-                cursor: running ? 'default' : 'pointer',
-              }}
-              onMouseEnter={e => { if (!running) e.currentTarget.style.color = 'white' }}
-              onMouseLeave={e => { if (!running) e.currentTarget.style.color = '#565656' }}
-            >
+            {onRefresh && (
+              <HeaderButton busy={refreshing} onClick={handleRefresh} title="Fetch the playlist again from its source">
+                {refreshing ? 'Refreshing…' : '↻ Refresh'}
+              </HeaderButton>
+            )}
+            <HeaderButton busy={running} onClick={handleRun} title="Download the missing songs">
               {running ? 'Starting…' : '▶ Run'}
-            </button>
+            </HeaderButton>
           </span>
         )}
       </div>
@@ -355,17 +384,17 @@ function ScheduleEditor({ schedule: s, refresh, onSave, onCancelEdit, onDayChang
           borderRadius: 10, padding: '11px 13px',
           display: 'flex', flexDirection: 'column', gap: 9,
         }}>
+          {refresh && (
+            <ScheduleRow label="Refresh" day={refresh.day} hour={refresh.hour} minute={refresh.minute}
+              onDayChange={refresh.onDayChange} onTimeChange={refresh.onTimeChange} />
+          )}
           <ScheduleRow label={refresh ? 'Download' : 'Runs'} day={s.day} hour={s.hour} minute={s.minute}
             onDayChange={onDayChange} onTimeChange={onTimeChange} />
           {refresh && (
-            <>
-              <ScheduleRow label="Refresh" day={refresh.day} hour={refresh.hour} minute={refresh.minute}
-                onDayChange={refresh.onDayChange} onTimeChange={refresh.onTimeChange} />
-              <span style={{ fontSize: 11, color: '#7a7a7a', lineHeight: 1.4 }}>
-                Download gets the missing songs; Refresh fetches the playlist again from its source.
-                If both are due together, the download waits for the refresh to finish.
-              </span>
-            </>
+            <span style={{ fontSize: 11, color: '#7a7a7a', lineHeight: 1.4 }}>
+              Refresh fetches the playlist again from its source; Download gets the missing songs.
+              If both are due together, the download waits for the refresh to finish.
+            </span>
           )}
           <div style={{ display: 'flex', gap: 7 }}>
             <Button style={{ padding: '4px 12px', fontSize: 12 }} onClick={onSave}>Save</Button>

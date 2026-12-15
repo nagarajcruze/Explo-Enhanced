@@ -14,7 +14,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   fetchConfig, fetchConfigRaw, saveConfig, resetConfig,
   saveSchedule, saveRefreshSchedule, startRun, stopRun, fetchRunStatus, fetchLogs,
-  fetchCustomPlaylists, deleteCustomPlaylist, savePathTemplate, saveEnrichMetadata,
+  fetchCustomPlaylists, deleteCustomPlaylist, refreshCustomPlaylist, savePathTemplate, saveEnrichMetadata,
   saveReplacePlaylist, saveCleanDownloads, saveSuffixRemoval,
   fetchPathTemplatePresets, addPathTemplatePreset, deletePathTemplatePreset,
 } from '../lib/api'
@@ -133,6 +133,7 @@ function CustomPlaylistsSection({
   lbUser,
   onImportedRefresh,
   onSync,
+  onRefresh,
   onDelete,
   showImportModal,
   setShowImportModal,
@@ -185,6 +186,7 @@ function CustomPlaylistsSection({
         <TracklistDropdown
           playlist={openTracklist}
           lbUser={null}
+          onRefresh={() => onRefresh(openTracklist)}
           onRun={() => onSync(openTracklist)}
           refreshTick={refreshTick}
         />
@@ -201,6 +203,17 @@ function CustomPlaylistsSection({
       </AnimatePresence>
     </div>
   )
+}
+
+// An imported playlist's two schedules, as the editor's fields. Its name is needed to save them.
+function customSchedule(cp) {
+  return {
+    name: cp.name,
+    editing: false,
+    enabled: !!(cp.schedule || cp.flags),
+    ...(cp.schedule ? cronToFields(cp.schedule) : { day: cp.flags ? -2 : -1, hour: 4, minute: 0 }),
+    refresh: cp.refresh_schedule ? cronToFields(cp.refresh_schedule) : { day: -2, hour: 3, minute: 0 },
+  }
 }
 
 function HomeSection() {
@@ -245,12 +258,7 @@ function HomeSection() {
           : { enabled: false, day: p.defaultDay, hour: p.defaultHour, minute: p.defaultMinute, editing: false }
       }
       for (const cp of customList) {
-        s[cp.id] = cp.schedule
-          ? { name: cp.name, enabled: true, editing: false, ...cronToFields(cp.schedule) }
-          : cp.flags
-            ? { name: cp.name, enabled: true, editing: false, day: -2, hour: 4, minute: 0 }
-            : { name: cp.name, enabled: false, day: -1, hour: 4, minute: 0, editing: false }
-        s[cp.id].refresh = cp.refresh_schedule ? cronToFields(cp.refresh_schedule) : { day: -2, hour: 3, minute: 0 }
+        s[cp.id] = customSchedule(cp)
       }
       setSchedules(s)
     })
@@ -432,11 +440,7 @@ function HomeSection() {
               const next = { ...prev }
               for (const cp of list) {
                 if (next[cp.id]) continue
-                next[cp.id] = cp.schedule
-                  ? { enabled: true, editing: false, ...cronToFields(cp.schedule) }
-                  : cp.flags
-                    ? { enabled: true, editing: false, day: -2, hour: 4, minute: 0 }
-                    : { enabled: false, day: -1, hour: 4, minute: 0, editing: false }
+                next[cp.id] = customSchedule(cp)
               }
               return next
             })
@@ -449,6 +453,12 @@ function HomeSection() {
           setStatus('running…')
           setLogEntries([])
           connect()
+        }}
+        onRefresh={async (id) => {
+          const { track_count } = await refreshCustomPlaylist(id)
+          clearPlaylistCache(id)
+          setRefreshTick(t => t + 1)
+          return `Refreshed: ${track_count} tracks`
         }}
         onDelete={async (id, opts) => {
           try {
