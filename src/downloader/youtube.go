@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	cfg "explo/src/config"
 	"explo/src/logging"
@@ -364,8 +365,18 @@ func (c *Youtube) gatherVideo(cfg cfg.Youtube, videos Videos, track models.Track
 	return ""
 }
 
+// YouTube refuses good videos with a 403 in bad spells (6 of 30 in one, 2026-12-15). The refused
+// link stays refused, but a new lookup nearly always works (17 of 18).
+const videoTries = 3
+
+var refusedWait = 2 * time.Second
+
 func fetchAndSaveVideo(ctx context.Context, cfg Youtube, track *models.Track) error {
 	stream, copyAudio, err := getVideo(ctx, cfg, track.ID)
+	for try := 1; try < videoTries && err != nil && strings.Contains(err.Error(), "HTTP Error 403"); try++ {
+		time.Sleep(refusedWait)
+		stream, copyAudio, err = getVideo(ctx, cfg, track.ID)
+	}
 	if err != nil {
 		return err
 	}
