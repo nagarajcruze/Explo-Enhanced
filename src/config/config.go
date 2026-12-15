@@ -227,6 +227,7 @@ type MatrixNotif struct {
 type DiscordNotif struct {
 	BotToken   string   `env:"DISCORD_BOT_TOKEN"`
 	ChannelIDs []string `env:"DISCORD_CHANNEL_ID"`
+	WebhookURL string   `env:"DISCORD_WEBHOOK_URL"`
 }
 
 type HttpNotif struct {

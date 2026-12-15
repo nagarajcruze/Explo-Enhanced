@@ -1,14 +1,18 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"explo/src/config"
+	"explo/src/upgrade"
 )
 
 func TestNewUpgrader(t *testing.T) {
@@ -50,5 +54,28 @@ func TestRunUpgradeStats(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(c.ServerCfg.WebDataDir, "upgrades.json")); err != nil {
 		t.Fatal("upgrades.json not written")
+	}
+}
+
+// One notification per run, with the songs upgraded in it; none when nothing was.
+func TestNotifyUpgraded(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	defer slog.SetDefault(prev)
+	since := time.Now()
+	earlier := upgrade.Upgrade{Title: "Hukum", Album: "Jailer", At: since.Add(-time.Hour)}
+
+	notifyUpgraded(nil, since) // the run failed before it read anything
+	notifyUpgraded(&upgrade.State{History: []upgrade.Upgrade{earlier}}, since)
+	if buf.Len() != 0 {
+		t.Fatalf("nothing upgraded in this run: no notification, got %s", buf.String())
+	}
+	notifyUpgraded(&upgrade.State{History: []upgrade.Upgrade{earlier,
+		{Title: "Vaathi Coming", Album: "Master", At: since.Add(time.Minute)},
+		{Title: "Kaavaalaa", Album: "Jailer", At: since.Add(2 * time.Minute)}}}, since)
+	if out := buf.String(); !strings.Contains(out, `msg="Upgraded: Vaathi Coming (Master), Kaavaalaa (Jailer)"`) ||
+		!strings.Contains(out, "notify=true") || strings.Count(out, "\n") != 1 {
+		t.Fatalf("got %s", out)
 	}
 }

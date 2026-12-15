@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"explo/src/client"
@@ -20,6 +21,7 @@ func runUpgrade(cfg *config.Config, root string) error {
 	if err != nil {
 		return err
 	}
+	started := time.Now()
 	var st *upgrade.State
 	switch cfg.Flags.Upgrade {
 	case "stats":
@@ -30,7 +32,24 @@ func runUpgrade(cfg *config.Config, root string) error {
 		st, err = up.Upgrade(cfg.Flags.UpgradeFile)
 	}
 	logSummary(st)
+	notifyUpgraded(st, started)
 	return err
+}
+
+// notifyUpgraded tells the notification services (Discord, …) which songs this run upgraded.
+func notifyUpgraded(st *upgrade.State, since time.Time) {
+	if st == nil {
+		return
+	}
+	var songs []string
+	for _, h := range st.History {
+		if h.At.After(since) {
+			songs = append(songs, fmt.Sprintf("%s (%s)", h.Title, h.Album))
+		}
+	}
+	if len(songs) > 0 {
+		slog.Info("Upgraded: "+strings.Join(songs, ", "), "notify", true)
+	}
 }
 
 func newUpgrader(cfg *config.Config, root string) (*upgrade.Upgrader, error) {

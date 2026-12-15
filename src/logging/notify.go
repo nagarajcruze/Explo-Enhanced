@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/nikoksr/notify"
 	"github.com/nikoksr/notify/service/discord"
@@ -65,6 +66,28 @@ func sendDiscord(cfg config.DiscordNotif, msg string) error {
 	}
 
 	return nil	
+}
+
+const discordMaxLen = 2000 // characters; Discord refuses longer messages
+
+// sendDiscordWebhook posts to a channel's webhook: no bot needed, and unlike the bot, errors are reported.
+func sendDiscordWebhook(url, msg string) error {
+	if r := []rune(msg); len(r) > discordMaxLen {
+		msg = string(r[:discordMaxLen])
+	}
+	srvc := nhttp.New()
+	srvc.WithClient(&http.Client{Timeout: 10 * time.Second}) // the run waits for the answer
+	srvc.AddReceivers(&nhttp.Webhook{
+		ContentType: "application/json",
+		Header:      http.Header{},
+		URL:         url,
+		Method:      http.MethodPost,
+		BuildPayload: func(_, message string) any {
+			// no mentions: a song called "@everyone" must not ping the server
+			return map[string]any{"content": message, "allowed_mentions": map[string]any{"parse": []string{}}}
+		},
+	})
+	return srvc.Send(context.Background(), "", msg)
 }
 
 func sendHttp(cfg config.HttpNotif, msg string) error {
@@ -125,6 +148,7 @@ func formatRecordJSON(n Notification) string {
 
 func notifEnabled(cfg config.NotifyConfig) bool {
 	return len(cfg.Discord.ChannelIDs) > 0 ||
+		cfg.Discord.WebhookURL != "" ||
 		cfg.Matrix.AccessToken != "" ||
 		len(cfg.Http.ReceiverURLs) > 0
 }
@@ -140,6 +164,12 @@ func (c *NotificationClient) SendNotification(n Notification) {
 		msg := formatRecordMsgClient(n)
 		if err := sendDiscord(c.Cfg.Discord, msg); err != nil {
 			errs = append(errs, fmt.Errorf("discord: %w", err))
+		}
+	}
+
+	if c.Cfg.Discord.WebhookURL != "" {
+		if err := sendDiscordWebhook(c.Cfg.Discord.WebhookURL, formatRecordMsgClient(n)); err != nil {
+			errs = append(errs, fmt.Errorf("discord webhook: %w", err))
 		}
 	}
 

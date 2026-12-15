@@ -123,6 +123,7 @@ func configureRedaction(cfg *config.Config) {
 		cfg.DiscoveryCfg.Listenbrainz.UserToken,
 		cfg.NotifyCfg.Matrix.AccessToken,
 		cfg.NotifyCfg.Discord.BotToken,
+		cfg.NotifyCfg.Discord.WebhookURL,
 	}
 	values = append(values, cfg.NotifyCfg.Http.ReceiverURLs...)
 	for key, value := range cfg.ClientCfg.Creds.Headers {
