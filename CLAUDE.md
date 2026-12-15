@@ -94,7 +94,7 @@ go test ./src/...                                                        # Go: c
 python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs ytmusicapi; makes no network calls
 ```
 
-- Results on 2026-12-15: **Go 85 tests passing, Python 137 checks passing.**
+- Results on 2026-12-15: **Go 86 tests passing, Python 137 checks passing.**
 - The Python test counts its checks instead of stopping at the first failure. It prints `N passed, M failed (lines …)`.
 - Use `-B`, or delete `__pycache__/` afterwards: it must not be committed.
 
@@ -117,7 +117,7 @@ python3 -B src/downloader/youtube_music/test_ytmusic_playlist.py         # needs
 
 - **The web UI runs all schedules**, not cron: `Watch` re-reads `.env` and `custom-playlists.json` every 5 s and re-registers the jobs when either changes, so saves, imports and hand edits apply without a restart. `start.sh`'s cron keeps only the yt-dlp update.
 - **Download runs:** every non-empty `<NAME>_SCHEDULE` runs `explo --config <.env> <NAME>_FLAGS` (`jobs.Runs`; the container env wins over `.env` when set, as `start.sh` did). They go one at a time and wait for a manual run (`RunScheduled`), and start 30 s after their minute.
-- **Refreshes:** an imported playlist's `refresh_schedule` (cron, in `custom-playlists.json`, never in `.env`: every `*_SCHEDULE` there is a download run). One at a time; the playlist is marked busy from the moment its job fires, so its download waits (`WaitRefresh`, at most 30 min). The old `refresh_days` becomes a schedule on load (weekly on the last refresh's weekday, 03:00).
+- **Refreshes:** an imported playlist's `refresh_schedule` (cron, in `custom-playlists.json`, never in `.env`: every `*_SCHEDULE` there is a download run). One at a time; the playlist is marked busy from the moment its job fires, so its download waits (`WaitRefresh`, at most 30 min). The Refresh button runs the same `refresh`; a click while one is queued or running gets a 409. The old `refresh_days` becomes a schedule on load (weekly on the last refresh's weekday, 03:00).
 
 ## Facts that cost time to learn
 
